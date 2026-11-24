@@ -41,7 +41,7 @@ import tempfile
 import time
 import zipfile
 from datetime import datetime
-from io import BufferedReader
+from io import BufferedIOBase, BufferedReader
 from numbers import Real
 from typing import (
     IO,
@@ -746,6 +746,21 @@ def _read_java_info(output_dir: str) -> Info:
     return info
 
 
+_STREAM_EXTENSIONS = (".gz", ".xz", ".bz2")
+
+
+def _open_compressed_stream(input_file: str, ext: str) -> BufferedIOBase:
+    """Open a single-stream compressed file for binary reading."""
+
+    if ext == ".gz":
+        return gzip.open(input_file, 'rb')
+    if ext == ".xz":
+        return lzma.open(input_file, 'rb')
+    if ext == ".bz2":
+        return bz2.open(input_file, 'rb')
+    raise ValueError(f"Unsupported stream compression: {ext}")
+
+
 def decompr(input_file: str, target_dir: str) -> str:
     """Decompress a supported archive into ``target_dir``."""
 
@@ -754,11 +769,10 @@ def decompr(input_file: str, target_dir: str) -> str:
     uncompr_filename = os.path.splitext(filename)[0]
     newfile = os.path.join(target_dir, uncompr_filename)
 
-    stream_openers = {".gz": gzip.open, ".xz": lzma.open, ".bz2": bz2.open}
     ext = os.path.splitext(input_file)[1].lower()
 
-    if ext in stream_openers:
-        with stream_openers[ext](input_file, 'rb') as fin:
+    if ext in _STREAM_EXTENSIONS:
+        with _open_compressed_stream(input_file, ext) as fin:
             with open(newfile, 'wb') as fout:
                 shutil.copyfileobj(fin, fout)
 
