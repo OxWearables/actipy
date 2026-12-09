@@ -23,14 +23,13 @@ consistent pandas DataFrame format with a DateTimeIndex.
 
 Notes
 -----
-- Files can be compressed (.gz, .zip, .xz, .bz2) and will be automatically decompressed
+- Files compressed with .gz or .zip are automatically decompressed
+- Axivity, ActiGraph, and GENEActiv files can also use .xz or .bz2
 - Processing is memory-efficient using chunked operations for large files
 - Temporary files are created during parsing and cleaned up automatically
 """
 
-import bz2
 import gzip
-import lzma
 import math
 import os
 import pathlib
@@ -150,7 +149,8 @@ def read_device(input_file: str,
     gravity calibration, nonwear detection, and resampling.
 
     :param input_file: Path to accelerometer file (.cwa, .gt3x, .bin).
-        Compressed files (.gz, .zip, .xz, .bz2) are automatically decompressed.
+        Compressed files (.gz, .zip) are automatically decompressed. Axivity,
+        ActiGraph, and GENEActiv files also support .xz and .bz2.
     :type input_file: str
     :param lowpass_hz: Cutoff frequency (Hz) for Butterworth lowpass filter.
         Defaults to 20 Hz. Pass None or False to disable filtering.
@@ -514,7 +514,7 @@ def _read_device_matrix(input_file: str, verbose: bool = True) -> Tuple[pd.DataF
         info['Device'] = 'Matrix'
         info['DeviceID'] = 'Matrix'
 
-        if input_file.lower().endswith(COMPRESSED_EXTENSIONS):
+        if input_file.lower().endswith((".gz", ".zip")):
             timer.start("Decompressing...")
             input_file = decompr(input_file, target_dir=tmpdir)
             timer.stop()
@@ -755,8 +755,12 @@ def _open_compressed_stream(input_file: str, ext: str) -> BufferedIOBase:
     if ext == ".gz":
         return gzip.open(input_file, 'rb')
     if ext == ".xz":
+        import lzma
+
         return lzma.open(input_file, 'rb')
     if ext == ".bz2":
+        import bz2
+
         return bz2.open(input_file, 'rb')
     raise ValueError(f"Unsupported stream compression: {ext}")
 

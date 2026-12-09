@@ -1,6 +1,4 @@
-import bz2
 from functools import lru_cache, reduce
-import lzma
 import operator
 import struct
 import zipfile
@@ -90,12 +88,13 @@ def test_read_actigraph_uses_metadata_scale(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "ext, opener",
-    [(".xz", lzma.open), (".bz2", bz2.open)],
+    "ext, codec",
+    [(".xz", "lzma"), (".bz2", "bz2")],
 )
-def test_read_device_decompresses_stream_compressed_files(tmp_path, ext, opener):
+def test_read_device_decompresses_stream_compressed_files(tmp_path, ext, codec):
     """Stream-compressed device files are decompressed before reading."""
 
+    opener = pytest.importorskip(codec).open
     gt3x_file = tmp_path / "sample.gt3x"
     _write_gt3x(
         gt3x_file,
