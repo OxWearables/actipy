@@ -540,6 +540,18 @@ def _tabular_file_type(input_file: str) -> Optional[str]:
     return ftype if ftype in (".csv", ".pkl") else None
 
 
+def _validate_tabular_sample_rate(sample_rate: object) -> None:
+    if sample_rate is None:
+        return
+    if (
+        isinstance(sample_rate, bool)
+        or not isinstance(sample_rate, Real)
+        or not math.isfinite(sample_rate)
+        or sample_rate < 0
+    ):
+        raise ValueError("sample_rate must be None, 0, or a positive finite number.")
+
+
 def _read_tabular(
     input_file: str,
     sample_rate: SampleRate = None,
@@ -550,14 +562,7 @@ def _read_tabular(
 ) -> Tuple[pd.DataFrame, Info]:
     """Read a CSV or pickle time series and return data and metadata."""
 
-    if sample_rate is not None and (
-        isinstance(sample_rate, bool)
-        or not isinstance(sample_rate, Real)
-        or not math.isfinite(sample_rate)
-        or sample_rate < 0
-    ):
-        raise ValueError("sample_rate must be None, 0, or a positive finite number.")
-
+    _validate_tabular_sample_rate(sample_rate)
     timer = Timer(verbose)
     ftype = _tabular_file_type(input_file)
     # Pandas does not infer .lzma. Its xz reader detects both LZMA containers.
