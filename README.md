@@ -109,16 +109,19 @@ data, info = actipy.read_device(
 ```
 
 ### 📊 Processing a CSV or pickle file
-`read_device` also accepts a CSV (`.csv`, optionally compressed, e.g. `.csv.gz`) or pandas pickle (`.pkl`) file of raw acceleration with columns `time,x,y,z`, and runs the same processing pipeline on it:
+`read_device` runs the same processing pipeline on CSV files of raw acceleration with columns `time,x,y,z`. Pandas pickle files require `allow_pickle=True`. Enable it only for files from trusted sources because unpickling can execute arbitrary code.
 
 ```python
-data, info = actipy.read_device("sample.csv.gz")  # or "sample.pkl"
+data, info = actipy.read_device("sample.csv.gz")
 
 # CSV with differently named columns (given in time,x,y,z order)
 data, info = actipy.read_device("sample.csv", csv_txyz="timestamp,ax,ay,az")
+
+# Pickle from a trusted source
+data, info = actipy.read_device("sample.pkl", allow_pickle=True)
 ```
 
-The sample rate is inferred from the most common time step (rounded to the nearest integer); pass `sample_rate=...` to set it explicitly. Only read pickle files you trust, since unpickling can run arbitrary code.
+The sample rate is inferred from the most common time step and rounded to the nearest integer. Pass `sample_rate=...` to set it explicitly.
 
 ### 📊 Processing a custom data frame
 You can also use the routines in `actipy.processing` to process an in-memory data frame, or for more fine-grained control:

@@ -68,13 +68,28 @@ def test_read_device_rejects_malformed_csv_txyz(tmp_path):
         _read(path, csv_txyz="time,x,y")
 
 
+@pytest.mark.parametrize("suffix", [".pkl", ".pkl.gz"])
+@pytest.mark.parametrize("options", [{}, {"allow_pickle": False}, {"allow_pickle": "true"}])
+def test_read_device_rejects_pickle_without_opt_in(tmp_path, monkeypatch, suffix, options):
+    path = tmp_path / f"sample{suffix}"
+    path.touch()
+
+    def unexpected_read_pickle(*args, **kwargs):
+        pytest.fail("read_pickle called without explicit opt-in")
+
+    monkeypatch.setattr(pd, "read_pickle", unexpected_read_pickle)
+    with pytest.raises(ValueError, match="allow_pickle=True"):
+        _read(path, **options)
+
+
+@pytest.mark.parametrize("suffix", [".pkl", ".pkl.gz"])
 @pytest.mark.parametrize("time_as_column", [False, True])
-def test_read_device_reads_pickle(tmp_path, time_as_column):
+def test_read_device_reads_pickle(tmp_path, suffix, time_as_column):
     expected = _frame(sample_rate=50)
-    path = tmp_path / "sample.pkl"
+    path = tmp_path / f"sample{suffix}"
     (expected.reset_index() if time_as_column else expected).to_pickle(path)
 
-    data, info = _read(path)
+    data, info = _read(path, allow_pickle=True)
 
     pd.testing.assert_frame_equal(data, expected, check_freq=False)
     assert info["Device"] == "unknown (.pkl)"
@@ -85,7 +100,7 @@ def test_read_device_uses_given_sample_rate(tmp_path):
     path = tmp_path / "sample.pkl"
     _frame().to_pickle(path)
 
-    _, info = _read(path, sample_rate=25)
+    _, info = _read(path, sample_rate=25, allow_pickle=True)
 
     assert info["SampleRate"] == 25.0
 
@@ -107,7 +122,7 @@ def test_read_device_counts_duplicate_timestamps_as_read_errors(tmp_path):
     path = tmp_path / "sample.pkl"
     pd.concat([frame, frame.iloc[:10]]).sort_index().to_pickle(path)
 
-    data, info = _read(path)
+    data, info = _read(path, allow_pickle=True)
 
     # ReadErrors is reported in seconds' worth of bad samples, rounded up.
     assert info["ReadErrors"] == 1

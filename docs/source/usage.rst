@@ -79,22 +79,25 @@ Output:
 
 CSV and pickle files
 ....................
-:code:`actipy.read_device` also reads a CSV file (optionally compressed, e.g.
-:code:`.csv.gz`) or a pandas pickle (:code:`.pkl`) holding columns
-:code:`time,x,y,z`, and applies the same processing pipeline.
+:code:`actipy.read_device` applies the same processing pipeline to CSV files
+holding columns :code:`time,x,y,z`. Pandas pickle files require
+:code:`allow_pickle=True`. Enable it only for files from trusted sources
+because unpickling can execute arbitrary code.
 
 .. code-block:: python
 
     import actipy
 
-    data, info = actipy.read_device("sample.csv.gz")  # or "sample.pkl"
+    data, info = actipy.read_device("sample.csv.gz")
 
     # CSV with differently named columns (given in time,x,y,z order)
     data, info = actipy.read_device("sample.csv", csv_txyz="timestamp,ax,ay,az")
 
-The sample rate is inferred from the most common time step (rounded to the
-nearest integer); pass :code:`sample_rate` to set it explicitly. Only read
-pickle files from trusted sources, since unpickling can run arbitrary code.
+    # Pickle from a trusted source
+    data, info = actipy.read_device("sample.pkl", allow_pickle=True)
+
+The sample rate is inferred from the most common time step and rounded to the
+nearest integer. Pass :code:`sample_rate` to set it explicitly.
 
 Custom data format
 ..................

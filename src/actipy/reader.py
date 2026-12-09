@@ -144,7 +144,9 @@ def read_device(input_file: str,
                 flag_nonwear_kwargs: Optional[FlagNonwearOptions] = None,
                 sample_rate: SampleRate = None,
                 csv_txyz: str = 'time,x,y,z',
-                verbose: bool = True) -> Tuple[pd.DataFrame, Info]:
+                verbose: bool = True,
+                *,
+                allow_pickle: bool = False) -> Tuple[pd.DataFrame, Info]:
     """
     Read and process accelerometer device file.
 
@@ -201,6 +203,10 @@ def read_device(input_file: str,
     :type csv_txyz: str, optional
     :param verbose: Print progress messages. Defaults to True.
     :type verbose: bool, optional
+    :param allow_pickle: Allow reading pickle files. Set to True only for files
+        from trusted sources, since unpickling can execute arbitrary code.
+        Defaults to False.
+    :type allow_pickle: bool, optional
     :return: A tuple (data, info) where:
 
         - **data** (pandas.DataFrame): Processed acceleration time-series with
@@ -264,8 +270,7 @@ def read_device(input_file: str,
       Matrix (.bin), and generic CSV (.csv) or pandas pickle (.pkl) files
     - CSV files must have a header row; pickle files must hold a DataFrame
       with a DateTimeIndex (or a 'time' column) and columns x, y, z
-    - Only read pickle files from trusted sources: unpickling can run
-      arbitrary code
+    - Pickle files require allow_pickle=True
     - Processing is memory-efficient using chunked operations for large files
     - The info dict is progressively updated as each processing step completes
     - Non-wear periods are set to NaN if detect_nonwear=True
@@ -275,7 +280,9 @@ def read_device(input_file: str,
     timer = Timer(verbose)
 
     if _tabular_file_type(input_file) is not None:
-        data, info = _read_tabular(input_file, sample_rate, csv_txyz, verbose)
+        data, info = _read_tabular(
+            input_file, sample_rate, csv_txyz, verbose, allow_pickle=allow_pickle
+        )
     else:
         data, info = _read_device(input_file, verbose)
     sample_rate = cast(float, info['SampleRate'])
@@ -537,6 +544,8 @@ def _read_tabular(
     sample_rate: SampleRate = None,
     csv_txyz: str = 'time,x,y,z',
     verbose: bool = True,
+    *,
+    allow_pickle: bool = False,
 ) -> Tuple[pd.DataFrame, Info]:
     """Read a CSV or pickle time series and return data and metadata."""
 
@@ -566,7 +575,12 @@ def _read_tabular(
         data = data.set_index(tcol)
         data = data.rename(columns={xcol: 'x', ycol: 'y', zcol: 'z'})
         data = data[['x', 'y', 'z']]
-    else:
+    elif ftype == ".pkl":
+        if allow_pickle is not True:
+            raise ValueError(
+                "Pickle input requires allow_pickle=True. "
+                "Only enable it for files from trusted sources."
+            )
         data = pd.read_pickle(input_file)
         if not isinstance(data, pd.DataFrame):
             raise ValueError(
@@ -582,6 +596,8 @@ def _read_tabular(
             raise ValueError(
                 "Pickle DataFrame must have a DateTimeIndex or a 'time' column"
             )
+    else:
+        raise ValueError(f"Unknown tabular file extension: {input_file}")
     data.index.name = 'time'
     timer.stop()
 
