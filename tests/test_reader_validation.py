@@ -64,6 +64,30 @@ def test_process_distinguishes_one_hertz_from_uniform(
     assert observed_rates == [expected_rate]
 
 
+def test_read_device_preserves_positional_verbose(monkeypatch):
+    def fake_read_device(input_file, verbose):
+        assert verbose is False
+        return pd.DataFrame(), {"SampleRate": 100.0, "ReadErrors": 0}
+
+    monkeypatch.setattr(reader, "_read_device", fake_read_device)
+
+    reader.read_device(
+        "unused.cwa",
+        None,  # lowpass_hz
+        False,  # calibrate_gravity
+        False,  # detect_nonwear
+        None,  # resample_hz
+        None,  # start_time
+        None,  # end_time
+        0,  # skipdays
+        0,  # cutdays
+        False,  # start_first_complete_minute
+        None,  # calibrate_gravity_kwargs
+        None,  # flag_nonwear_kwargs
+        False,  # verbose
+    )
+
+
 def test_read_device_forwards_processing_options(monkeypatch):
     data = pd.DataFrame(
         {"x": [0.0], "y": [0.0], "z": [1.0]},

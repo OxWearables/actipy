@@ -68,6 +68,23 @@ def test_read_device_rejects_malformed_csv_txyz(tmp_path):
         _read(path, csv_txyz="time,x,y")
 
 
+@pytest.mark.parametrize("suffix", [".csv", ".pkl"])
+def test_read_device_reads_legacy_lzma(tmp_path, suffix):
+    lzma = pytest.importorskip("lzma")
+    expected = _frame(n=100)
+    path = tmp_path / f"sample{suffix}.lzma"
+    with lzma.open(path, "wb", format=lzma.FORMAT_ALONE) as stream:
+        if suffix == ".csv":
+            stream.write(expected.to_csv().encode("utf-8"))
+        else:
+            expected.to_pickle(stream)
+
+    data, info = _read(path, allow_pickle=suffix == ".pkl")
+
+    pd.testing.assert_frame_equal(data, expected, check_freq=False)
+    assert info["Device"] == f"unknown ({suffix})"
+
+
 @pytest.mark.parametrize("suffix", [".pkl", ".pkl.gz"])
 @pytest.mark.parametrize("options", [{}, {"allow_pickle": False}, {"allow_pickle": "true"}])
 def test_read_device_rejects_pickle_without_opt_in(tmp_path, monkeypatch, suffix, options):
@@ -103,6 +120,26 @@ def test_read_device_uses_given_sample_rate(tmp_path):
     _, info = _read(path, sample_rate=25, allow_pickle=True)
 
     assert info["SampleRate"] == 25.0
+
+
+@pytest.mark.parametrize("rate", [-1, float("nan"), float("inf"), True, "50"])
+def test_read_device_rejects_invalid_sample_rate(tmp_path, rate):
+    with pytest.raises(ValueError, match="sample_rate must be"):
+        _read(tmp_path / "sample.csv", sample_rate=rate)
+
+
+def test_read_device_infers_sub_hertz_sample_rate(tmp_path):
+    path = tmp_path / "sample.csv"
+    expected = _frame(n=10, sample_rate=0.5)
+    expected.to_csv(path)
+
+    data, info = reader.read_device(
+        str(path), lowpass_hz=None, calibrate_gravity=False, detect_nonwear=False,
+        sample_rate=0, verbose=False,
+    )
+
+    assert info["SampleRate"] == 0.5
+    pd.testing.assert_frame_equal(data, expected, check_freq=False)
 
 
 def test_read_device_runs_pipeline_on_csv(tmp_path):

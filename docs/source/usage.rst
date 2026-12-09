@@ -96,8 +96,10 @@ because unpickling can execute arbitrary code.
     # Pickle from a trusted source
     data, info = actipy.read_device("sample.pkl", allow_pickle=True)
 
-The sample rate is inferred from the most common time step and rounded to the
-nearest integer. Pass :code:`sample_rate` to set it explicitly.
+CSV and pickle files support gzip, ZIP, bzip2, XZ, and legacy LZMA compression.
+By default the sample rate is inferred from the most common time step. Inferred
+rates of at least 1 Hz are rounded to the nearest integer. Pass a positive
+finite :code:`sample_rate` to set it explicitly, or pass :code:`0` to infer it.
 
 Custom data format
 ..................

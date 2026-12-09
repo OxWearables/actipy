@@ -142,10 +142,10 @@ def read_device(input_file: str,
                 start_first_complete_minute: bool = False,
                 calibrate_gravity_kwargs: Optional[CalibrateGravityOptions] = None,
                 flag_nonwear_kwargs: Optional[FlagNonwearOptions] = None,
-                sample_rate: SampleRate = None,
-                csv_txyz: str = 'time,x,y,z',
                 verbose: bool = True,
                 *,
+                sample_rate: SampleRate = None,
+                csv_txyz: str = 'time,x,y,z',
                 allow_pickle: bool = False) -> Tuple[pd.DataFrame, Info]:
     """
     Read and process accelerometer device file.
@@ -158,7 +158,7 @@ def read_device(input_file: str,
         generic time series file (.csv, .pkl) with time, x, y, z data.
         Compressed files (.gz, .zip) are automatically decompressed. Axivity,
         ActiGraph, GENEActiv, CSV, and pickle files also support .xz and .bz2.
-        CSV and pickle files may also be compressed with .lzma.
+        CSV and pickle files also support legacy .lzma compression.
     :type input_file: str
     :param lowpass_hz: Cutoff frequency (Hz) for Butterworth lowpass filter.
         Defaults to 20 Hz. Pass None or False to disable filtering.
@@ -193,16 +193,17 @@ def read_device(input_file: str,
     :param flag_nonwear_kwargs: Additional keyword arguments for the flag_nonwear
         function (e.g., {'patience': '60m'}). Defaults to None.
     :type flag_nonwear_kwargs: dict, optional
-    :param sample_rate: Sample rate (Hz) of a CSV or pickle input. If None,
-        it is inferred from the most common timestamp difference and rounded
-        to the nearest integer. Ignored for device files. Defaults to None.
+    :param verbose: Print progress messages. Defaults to True.
+    :type verbose: bool, optional
+    :param sample_rate: Positive finite sample rate (Hz) of a CSV or pickle
+        input. None or 0 infers the rate from the most common timestamp
+        difference, rounding rates of at least 1 Hz to the nearest integer.
+        Ignored for device files. Defaults to None.
     :type sample_rate: int or float, optional
     :param csv_txyz: Comma-separated names of the CSV time, x, y and z
         columns, in that order. They are renamed to time, x, y, z. Ignored for
         other file types. Defaults to 'time,x,y,z'.
     :type csv_txyz: str, optional
-    :param verbose: Print progress messages. Defaults to True.
-    :type verbose: bool, optional
     :param allow_pickle: Allow reading pickle files. Set to True only for files
         from trusted sources, since unpickling can execute arbitrary code.
         Defaults to False.
@@ -549,8 +550,20 @@ def _read_tabular(
 ) -> Tuple[pd.DataFrame, Info]:
     """Read a CSV or pickle time series and return data and metadata."""
 
+    if sample_rate is not None and (
+        isinstance(sample_rate, bool)
+        or not isinstance(sample_rate, Real)
+        or not math.isfinite(sample_rate)
+        or sample_rate < 0
+    ):
+        raise ValueError("sample_rate must be None, 0, or a positive finite number.")
+
     timer = Timer(verbose)
     ftype = _tabular_file_type(input_file)
+    # Pandas does not infer .lzma. Its xz reader detects both LZMA containers.
+    compression: Literal["xz", "infer"] = (
+        "xz" if pathlib.Path(input_file).suffix.lower() == ".lzma" else "infer"
+    )
 
     info: Info = {}
     info['Filename'] = input_file
@@ -570,6 +583,7 @@ def _read_tabular(
             input_file,
             usecols=cols,
             dtype={xcol: 'f4', ycol: 'f4', zcol: 'f4'},
+            compression=compression,
         )
         data[tcol] = pd.to_datetime(data[tcol])
         data = data.set_index(tcol)
@@ -581,7 +595,7 @@ def _read_tabular(
                 "Pickle input requires allow_pickle=True. "
                 "Only enable it for files from trusted sources."
             )
-        data = pd.read_pickle(input_file)
+        data = pd.read_pickle(input_file, compression=compression)
         if not isinstance(data, pd.DataFrame):
             raise ValueError(
                 f"Pickle file must contain a pandas DataFrame, got {type(data).__name__}"
@@ -611,8 +625,8 @@ def _read_tabular(
     return data, info
 
 
-def _infer_tabular_sample_rate(t: pd.DatetimeIndex) -> int:
-    """Infer an integer sample rate from the most common timestamp difference."""
+def _infer_tabular_sample_rate(t: pd.DatetimeIndex) -> float:
+    """Infer the sample rate from the most common timestamp difference."""
 
     # Diff the datetime64 values directly so the result keeps the index's
     # resolution (ns, us, ...) instead of assuming nanosecond integers.
@@ -625,7 +639,8 @@ def _infer_tabular_sample_rate(t: pd.DatetimeIndex) -> int:
         )
     values, counts = np.unique(tdiff, return_counts=True)
     freq = pd.Timedelta(values[np.argmax(counts)])
-    return int(np.round(pd.Timedelta('1s') / freq))
+    rate = cast(float, pd.Timedelta('1s') / freq)
+    return round(rate, 0) if rate >= 1 else rate
 
 
 def _read_device_matrix(input_file: str, verbose: bool = True) -> Tuple[pd.DataFrame, Info]:
