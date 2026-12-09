@@ -80,7 +80,8 @@ Output:
 CSV and pickle files
 ....................
 :code:`actipy.read_device` applies the same processing pipeline to CSV files
-holding columns :code:`time,x,y,z`. Pandas pickle files require
+holding columns :code:`time,x,y,z`. Columns named :code:`temperature` and
+:code:`light` are kept if present. Pandas pickle files require
 :code:`allow_pickle=True`. Enable it only for files from trusted sources
 because unpickling can execute arbitrary code.
 
@@ -93,6 +94,9 @@ because unpickling can execute arbitrary code.
     # CSV with differently named columns (given in time,x,y,z order)
     data, info = actipy.read_device("sample.csv", csv_txyz="timestamp,ax,ay,az")
 
+    # Unix epoch timestamps in milliseconds
+    data, info = actipy.read_device("sample.csv", time_unit="ms")
+
     # Pickle from a trusted source
     data, info = actipy.read_device("sample.pkl", allow_pickle=True)
 
@@ -100,6 +104,12 @@ CSV and pickle files support gzip, ZIP, bzip2, XZ, and legacy LZMA compression.
 By default the sample rate is inferred from the most common time step. Inferred
 rates of at least 1 Hz are rounded to the nearest integer. Pass a positive
 finite :code:`sample_rate` to set it explicitly, or pass :code:`0` to infer it.
+
+Numeric timestamps are rejected unless :code:`time_unit` (:code:`'s'`,
+:code:`'ms'`, :code:`'us'` or :code:`'ns'`) gives their unit. Rows whose
+timestamps go backwards are sorted by time with a warning, e.g. after a
+daylight saving clock change. Disorder within the first 100 rows raises an
+error instead.
 
 Custom data format
 ..................

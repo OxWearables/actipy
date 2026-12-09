@@ -165,3 +165,76 @@ def test_read_device_counts_duplicate_timestamps_as_read_errors(tmp_path):
     assert info["ReadErrors"] == 1
     assert len(data) == len(frame)
     assert data.index.is_unique
+
+
+def test_read_device_keeps_csv_temperature_and_light(tmp_path):
+    expected = _frame().assign(temperature=np.float32(20), light=np.float32(5))
+    path = tmp_path / "sample.csv"
+    expected.rename_axis("timestamp").rename(
+        columns={"x": "ax", "y": "ay", "z": "az"}
+    ).assign(extra=1).to_csv(path)
+
+    data, _ = _read(path, csv_txyz="timestamp,ax,ay,az")
+
+    pd.testing.assert_frame_equal(data, expected, check_freq=False)
+
+
+def test_read_device_reports_missing_csv_columns(tmp_path):
+    path = tmp_path / "sample.csv"
+    _frame().to_csv(path)
+
+    with pytest.raises(ValueError, match=r"missing columns: \['ax'\]"):
+        _read(path, csv_txyz="time,ax,y,z")
+
+
+@pytest.mark.parametrize("suffix", [".csv", ".pkl"])
+def test_read_device_rejects_numeric_time_without_unit(tmp_path, suffix):
+    frame = _frame().reset_index()
+    frame["time"] = (frame["time"] - pd.Timestamp(0)) // pd.Timedelta("1ms")
+    path = tmp_path / f"sample{suffix}"
+    frame.to_csv(path, index=False) if suffix == ".csv" else frame.to_pickle(path)
+
+    with pytest.raises(ValueError, match="time_unit"):
+        _read(path, allow_pickle=True)
+
+
+@pytest.mark.parametrize("suffix", [".csv", ".pkl"])
+def test_read_device_reads_numeric_time_with_unit(tmp_path, suffix):
+    expected = _frame()
+    frame = expected.reset_index()
+    frame["time"] = (frame["time"] - pd.Timestamp(0)) // pd.Timedelta("1ms")
+    path = tmp_path / f"sample{suffix}"
+    frame.to_csv(path, index=False) if suffix == ".csv" else frame.to_pickle(path)
+
+    data, info = _read(path, allow_pickle=True, time_unit="ms")
+
+    assert (data.index == expected.index).all()
+    assert info["SampleRate"] == 100.0
+
+
+def test_read_device_rejects_invalid_time_unit(tmp_path):
+    with pytest.raises(ValueError, match="time_unit must be"):
+        _read(tmp_path / "sample.csv", time_unit="minutes")
+
+
+def test_read_device_sorts_late_out_of_order_rows(tmp_path):
+    expected = _frame()
+    shuffled = expected.iloc[np.r_[0:200, 210:220, 200:210, 220:len(expected)]]
+    path = tmp_path / "sample.csv"
+    shuffled.to_csv(path)
+
+    with pytest.warns(UserWarning, match="go backwards 1 time"):
+        data, info = _read(path)
+
+    pd.testing.assert_frame_equal(data, expected, check_freq=False)
+    assert info["SampleRate"] == 100.0
+
+
+def test_read_device_rejects_out_of_order_first_rows(tmp_path):
+    expected = _frame()
+    shuffled = expected.iloc[np.r_[0, 2, 1, 3:len(expected)]]
+    path = tmp_path / "sample.csv"
+    shuffled.to_csv(path)
+
+    with pytest.raises(ValueError, match="out of order within the first 100 rows"):
+        _read(path)
