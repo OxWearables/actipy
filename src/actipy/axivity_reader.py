@@ -38,7 +38,7 @@ __all__ = ['read']
 BLOCK_SIZE = 512
 HEADER_SIZE = 30
 PAYLOAD_SIZE = 480
-CHUNK_BLOCKS = 16384  # 8 MB of input per chunk
+CHUNK_BLOCKS = 4096  # 2 MiB of input, up to 491,520 packed samples
 
 # Java: (float) Math.pow(10, raw / 341.0)
 _LIGHT = np.power(10.0, np.arange(1024) / 341.0).astype(np.float32)
@@ -54,6 +54,7 @@ def read(path: str) -> ReadResult:
     with java_arithmetic(), open(path, 'rb') as stream:
         headers, checksums = _read_headers(stream, num_blocks)
         blocks = _BlockTable.parse(headers, checksums)
+        del headers, checksums
         if blocks.total_samples == 0 and partial:
             raise FormatError("Unexpected partial CWA block")
         read_errors = blocks.read_errors
@@ -246,6 +247,7 @@ def _read_samples(stream: BufferedReader, num_blocks: int, blocks: _BlockTable) 
         millis = java_long(sample_times)  # (long) (time * 1000), saturating like Java
         millis = millis.reshape(-1) if mask is None else millis[mask]
         times[rows_out] = millis_to_nanos(millis)
+        del sample_times, millis
 
         payload = np.ascontiguousarray(data[:, HEADER_SIZE:HEADER_SIZE + PAYLOAD_SIZE])
         # Blocks are decoded in groups sharing one packing and one declared axis count (both

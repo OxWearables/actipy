@@ -293,14 +293,17 @@ class _V2State:
         self.sample_rate = metadata.sample_rate
         self.scale = metadata.scale
         self.wrote_samples = False
-        self.lookups: Dict[Tuple[int, float], NDArray[np.float32]] = {}
+        # Retain at most two tables per read. Revisiting an evicted scale recalculates its table.
+        self.lookups: Dict[int, Tuple[float, NDArray[np.float32]]] = {}
 
     def lookup(self, record_type: int, scale: float) -> NDArray[np.float32]:
-        key = (record_type, scale)
-        if key not in self.lookups:
-            codes = _SIGNED_16 if record_type == ACTIVITY2_RECORD else signed_12_bit_table()
-            self.lookups[key] = _round_thousandth(codes / scale)
-        return self.lookups[key]
+        cached = self.lookups.get(record_type)
+        if cached is not None and cached[0] == scale:
+            return cached[1]
+        codes = _SIGNED_16 if record_type == ACTIVITY2_RECORD else signed_12_bit_table()
+        lookup = _round_thousandth(codes / scale)
+        self.lookups[record_type] = (scale, lookup)
+        return lookup
 
 
 def _scan_packets(data: bytes) -> Tuple[List[int], int]:

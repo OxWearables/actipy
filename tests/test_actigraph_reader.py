@@ -224,6 +224,21 @@ def test_actigraph_reader_preserves_unsigned_v2_timestamp(
     )
 
 
+def test_v2_replaces_obsolete_scale_lookup():
+    state = actigraph._V2State(actigraph._Metadata())
+    packed = state.lookup(actigraph.ACTIVITY_RECORD, 256)
+    previous = state.lookup(actigraph.ACTIVITY2_RECORD, 256)
+
+    current = state.lookup(actigraph.ACTIVITY2_RECORD, 512)
+
+    assert state.lookup(actigraph.ACTIVITY_RECORD, 256) is packed
+    assert state.lookup(actigraph.ACTIVITY2_RECORD, 512) is current
+    assert current[256] == 0.5
+    restored = state.lookup(actigraph.ACTIVITY2_RECORD, 256)
+    assert restored is not previous
+    assert restored[256] == 1.0
+
+
 def test_actigraph_reader_uses_in_stream_parameter_scale(
         actigraph_reader, tmp_path):
     input_file = tmp_path / "parameter-scale.gt3x"
