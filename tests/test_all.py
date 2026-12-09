@@ -233,7 +233,11 @@ def assert_dict_equal(dict1, dict2, **kwargs):
     """ Assert that two dictionaries are equal. """
     assert dict1.keys() == dict2.keys()
     for key, value in dict2.items():
-        assert dict1[key] == approx(value, **kwargs)
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            assert dict1[key] == approx(value, **kwargs), key
+        else:
+            # pytest>=9.2 rejects approx() with tolerances for non-numerics
+            assert dict1[key] == value, key
 
 
 @lru_cache
