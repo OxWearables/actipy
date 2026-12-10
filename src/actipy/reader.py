@@ -627,7 +627,7 @@ def _read_tabular(
     else:
         raise ValueError(f"Unknown tabular file extension: {input_file}")
     data.index.name = 'time'
-    data = _order_tabular_time(data, sort_timestamps)
+    data = _sort_tabular_timestamps(data, sort_timestamps)
     timer.stop()
 
     if sample_rate is None or sample_rate == 0:
@@ -704,7 +704,7 @@ def _parse_tabular_time(values: Any, time_unit: Optional[str]) -> pd.DatetimeInd
     return pd.DatetimeIndex(pd.to_datetime(values))
 
 
-def _order_tabular_time(data: pd.DataFrame, sort_timestamps: bool) -> pd.DataFrame:
+def _sort_tabular_timestamps(data: pd.DataFrame, sort_timestamps: bool) -> pd.DataFrame:
     """Validate timestamps and sort only when the caller opts in."""
 
     if not isinstance(sort_timestamps, bool):
