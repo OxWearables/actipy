@@ -1,10 +1,8 @@
-import sys
-
 import numpy as np
 import pandas as pd
 import pytest
 
-from actipy import read_cwa, reader
+from actipy import reader
 
 
 def _frame(n=6000, sample_rate=100):
@@ -279,23 +277,6 @@ def test_read_device_requires_and_uses_unit_for_numeric_time(tmp_path, suffix):
 
     assert (data.index == expected.index).all()
     assert info["SampleRate"] == 100.0
-
-
-def test_cli_reads_numeric_csv_time_with_unit(tmp_path, monkeypatch):
-    expected = _frame(n=200)
-    frame = expected.reset_index()
-    frame["time"] = (frame["time"] - pd.Timestamp(0)) // pd.Timedelta("1ns")
-    path = tmp_path / "sample.csv"
-    frame.to_csv(path, index=False)
-    monkeypatch.setattr(
-        sys, "argv", ["read_cwa", str(path), "--time-unit", "ns", "-o", str(tmp_path), "--quiet"]
-    )
-
-    read_cwa.main()
-
-    output = pd.read_csv(tmp_path / "sample" / "sample.csv.gz", index_col="time")
-    output.index = pd.to_datetime(output.index)
-    pd.testing.assert_frame_equal(output.astype("f4"), expected, check_freq=False)
 
 
 def test_read_device_requires_and_uses_unit_for_categorical_pickle_time(tmp_path):

@@ -143,7 +143,7 @@ data, info_resample = P.resample(data, 50)
 See the [documentation](https://actipy.readthedocs.io/en/latest/) for more.
 
 ### 💻 Processing from the command line
-The `read_cwa` command processes accelerometer recordings and writes the results to CSV.
+The `read_cwa` command processes accelerometer device files and writes the results to CSV.
 ```bash
 $ read_cwa sample.cwa.gz -o outputs --lowpass-hz 20 --resample-hz 50 --calibrate-gravity --detect-nonwear
 ```
@@ -151,8 +151,6 @@ $ read_cwa sample.cwa.gz -o outputs --lowpass-hz 20 --resample-hz 50 --calibrate
 Outputs:
   - 📄 `outputs/sample/sample.csv.gz`
   - 📋 `outputs/sample/sample-Info.json`
-
-For CSV files with numeric timestamps, pass their unit, for example `read_cwa sample.csv --time-unit ms`.
 
 ## 🤝 Contributing
 If you would like to contribute to this repository, please check out [CONTRIBUTING.md](https://github.com/OxWearables/actipy/blob/main/CONTRIBUTING.md).

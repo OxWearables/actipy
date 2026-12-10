@@ -11,7 +11,6 @@ Supported Formats
 - Actigraph (.gt3x)
 - GENEActiv (.bin)
 - Matrix (.bin)
-- CSV time series (.csv)
 
 Usage
 -----
@@ -50,18 +49,17 @@ import numpy as np
 import pandas as pd
 from tqdm.auto import tqdm
 
-from actipy.reader import _TIME_UNITS, read_device
+from actipy import read_device
 
 Frequency = Optional[Union[int, bool]]
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Process an accelerometer device file or a CSV time series and save the result to CSV",
+        description="A tool to read and extract data from an Axivity (.cwa) device, and save it to a .csv file",
         add_help=True,
     )
     parser.add_argument("filepath", help="Enter file to be processed")
-    parser.add_argument("--time-unit", choices=_TIME_UNITS, help="Unit of numeric Unix epoch timestamps in a CSV.")
     parser.add_argument("--outdir", "-o", help="Enter folder location to save output files", default="outputs/")
     parser.add_argument("--resample-hz", "-r", help="Resample rate for output data.", type=str, default=None)
     parser.add_argument("--lowpass-hz", "-f", help="Frequency of low pass filter.", type=str, default=None)
@@ -91,7 +89,6 @@ def main() -> None:
         skipdays=args.skipdays,
         cutdays=args.cutdays,
         verbose=verbose,
-        csv_time_unit=args.time_unit,
     )
 
     output_cols = validate_output_cols(args.output_cols, data) or list(data.columns)
