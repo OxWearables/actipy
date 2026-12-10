@@ -82,8 +82,9 @@ CSV and pickle files
 :code:`actipy.read_device` applies the same processing pipeline to CSV files
 holding columns :code:`time,x,y,z`. Optional readings in
 :code:`temperature` and :code:`light` are kept. Nonnumeric readings in those
-columns are treated as missing with a warning. If temperature is incomplete,
-gravity calibration uses XYZ alone. Wear time is based on XYZ availability.
+columns are treated as missing with a warning. If a row with acceleration
+lacks temperature, gravity calibration uses XYZ alone. Wear time is based on
+XYZ availability.
 Pandas pickle files require
 :code:`allow_pickle=True`. Enable it only for files from trusted sources
 because unpickling can execute arbitrary code.

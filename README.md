@@ -109,7 +109,7 @@ data, info = actipy.read_device(
 ```
 
 ### 📊 Processing a CSV or pickle file
-`read_device` runs the same processing pipeline on CSV files of raw acceleration with columns `time,x,y,z`. Optional `temperature` and `light` readings are kept. Nonnumeric readings in those columns are treated as missing with a warning. If temperature is incomplete, gravity calibration uses XYZ alone. Wear time is based on XYZ availability. Pandas pickle files require `allow_pickle=True`. Enable it only for files from trusted sources because unpickling can execute arbitrary code.
+`read_device` runs the same processing pipeline on CSV files of raw acceleration with columns `time,x,y,z`. Optional `temperature` and `light` readings are kept. Nonnumeric readings in those columns are treated as missing with a warning. If a row with acceleration lacks temperature, gravity calibration uses XYZ alone. Wear time is based on XYZ availability. Pandas pickle files require `allow_pickle=True`. Enable it only for files from trusted sources because unpickling can execute arbitrary code.
 
 ```python
 data, info = actipy.read_device("sample.csv.gz")
@@ -143,7 +143,7 @@ data, info_resample = P.resample(data, 50)
 See the [documentation](https://actipy.readthedocs.io/en/latest/) for more.
 
 ### 💻 Processing from the command line
-We also provide a command-line tool to process a device file (currently, only AX3 and AX6 are supported) and output to CSV:
+The `read_cwa` command processes accelerometer recordings and writes the results to CSV.
 ```bash
 $ read_cwa sample.cwa.gz -o outputs --lowpass-hz 20 --resample-hz 50 --calibrate-gravity --detect-nonwear
 ```
@@ -152,6 +152,7 @@ Outputs:
   - 📄 `outputs/sample/sample.csv.gz`
   - 📋 `outputs/sample/sample-Info.json`
 
+For CSV files with numeric timestamps, pass their unit, for example `read_cwa sample.csv --time-unit ms`.
 
 ## 🤝 Contributing
 If you would like to contribute to this repository, please check out [CONTRIBUTING.md](https://github.com/OxWearables/actipy/blob/main/CONTRIBUTING.md).

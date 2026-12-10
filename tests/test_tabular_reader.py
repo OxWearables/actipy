@@ -1,8 +1,10 @@
+import sys
+
 import numpy as np
 import pandas as pd
 import pytest
 
-from actipy import reader
+from actipy import read_cwa, reader
 
 
 def _frame(n=6000, sample_rate=100):
@@ -180,7 +182,8 @@ def test_read_device_keeps_csv_temperature_and_light(tmp_path):
 
 
 @pytest.mark.parametrize("temperature_step", [None, 10, 1])
-def test_read_device_calibrates_csv_with_optional_sensor_gaps(tmp_path, temperature_step):
+@pytest.mark.parametrize("route", ["csv", "process", "pickle"])
+def test_processing_preserves_xyz_with_optional_sensor_gaps(tmp_path, temperature_step, route):
     rng = np.random.default_rng(7)
     orientations = rng.normal(size=(120, 3))
     orientations /= np.linalg.norm(orientations, axis=1, keepdims=True)
@@ -196,14 +199,22 @@ def test_read_device_calibrates_csv_with_optional_sensor_gaps(tmp_path, temperat
     path = tmp_path / "sample.csv"
     frame.to_csv(path)
 
-    data, info = reader.read_device(
-        str(path), lowpass_hz=None, calibrate_gravity_kwargs={"return_coeffs": True},
-        verbose=False,
-    )
+    options = {"lowpass_hz": None, "calibrate_gravity_kwargs": {"return_coeffs": True}, "verbose": False}
+    if route == "csv":
+        data, info = reader.read_device(str(path), **options)
+    else:
+        raw, _ = _read(path)
+        if route == "process":
+            data, info = reader.process(raw, 10, **options)
+        else:
+            pickle_path = tmp_path / "sample.pkl"
+            raw.to_pickle(pickle_path)
+            data, info = reader.read_device(str(pickle_path), allow_pickle=True, **options)
 
     assert info["CalibOK"] == 1
     assert ("CalibxSlopeT" in info) == (temperature_step == 1)
     assert data[["x", "y", "z"]].notna().all(axis=None)
+    assert info["NumNonwearEpisodes"] == 0
     assert info["WearTime(days)"] * 86400 == pytest.approx(1199.9)
     pd.testing.assert_frame_equal(
         data[["temperature", "light"]],
@@ -223,15 +234,23 @@ def test_read_device_uses_csv_time_mapping_for_optional_column_name(tmp_path, ti
     pd.testing.assert_frame_equal(data, expected, check_freq=False)
 
 
-def test_read_device_treats_nonnumeric_optional_csv_readings_as_missing(tmp_path):
+@pytest.mark.parametrize(
+    ("readings", "expected_values"),
+    [
+        (["off"], [np.nan]),
+        (["true", "false"], [np.nan, np.nan]),
+        (["true", "false", "", "5"], [np.nan, np.nan, np.nan, 5]),
+    ],
+)
+def test_read_device_treats_nonnumeric_optional_csv_readings_as_missing(tmp_path, readings, expected_values):
     expected = _frame(n=200)
     path = tmp_path / "sample.csv"
-    expected.assign(light="off").to_csv(path)
+    expected.assign(light=np.resize(readings, len(expected))).to_csv(path)
 
     with pytest.warns(UserWarning, match="light.*nonnumeric"):
         data, _ = _read(path)
 
-    assert data["light"].isna().all()
+    np.testing.assert_array_equal(data["light"], np.resize(expected_values, len(expected)))
     pd.testing.assert_frame_equal(data.drop(columns="light"), expected, check_freq=False)
 
 
@@ -266,6 +285,23 @@ def test_read_device_reads_numeric_time_with_unit(tmp_path, suffix):
 
     assert (data.index == expected.index).all()
     assert info["SampleRate"] == 100.0
+
+
+def test_cli_reads_numeric_csv_time_with_unit(tmp_path, monkeypatch):
+    expected = _frame(n=200)
+    frame = expected.reset_index()
+    frame["time"] = (frame["time"] - pd.Timestamp(0)) // pd.Timedelta("1ns")
+    path = tmp_path / "sample.csv"
+    frame.to_csv(path, index=False)
+    monkeypatch.setattr(
+        sys, "argv", ["read_cwa", str(path), "--time-unit", "ns", "-o", str(tmp_path), "--quiet"]
+    )
+
+    read_cwa.main()
+
+    output = pd.read_csv(tmp_path / "sample" / "sample.csv.gz", index_col="time")
+    output.index = pd.to_datetime(output.index)
+    pd.testing.assert_frame_equal(output.astype("f4"), expected, check_freq=False)
 
 
 def test_read_device_requires_and_uses_unit_for_categorical_pickle_time(tmp_path):

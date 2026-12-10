@@ -185,14 +185,12 @@ def _increasing_mask(index: pd.DatetimeIndex, chunksize: int = _DEFAULT_CHUNKSIZ
 
 def _validity_summary(
     data: pd.DataFrame,
-    required_columns: Optional[Tuple[str, ...]] = None,
     chunksize: int = _DEFAULT_CHUNKSIZE,
 ) -> Tuple[float, int, int]:
     """Calculate wear time, interruptions, and hourly coverage in chunks."""
 
     all_columns = tuple(cast(str, column) for column in data.columns)
-    required = set(required_columns or all_columns)
-    missing = required.difference(all_columns)
+    missing = set(_XYZ_COLUMNS).difference(all_columns)
     if missing:
         missing_columns = ", ".join(sorted(missing))
         raise KeyError(f"Missing required columns: {missing_columns}")
@@ -215,7 +213,7 @@ def _validity_summary(
         for column, values in column_arrays:
             valid = pd.notna(values[start:stop])
             valid_any |= valid
-            if column in required:
+            if column in _XYZ_COLUMNS:
                 valid_required &= valid
 
         times = _timestamps_to_ns(
@@ -551,9 +549,7 @@ def quality_control(data: pd.DataFrame, sample_rate: float) -> Tuple[pd.DataFram
     info['StartTime'] = data.index[0].strftime(time_format)
     info['EndTime'] = data.index[-1].strftime(time_format)
     info['NumTicks'] = len(data)
-    total_time, num_interrupts, covers24hok = _validity_summary(
-        data, required_columns=_XYZ_COLUMNS
-    )
+    total_time, num_interrupts, covers24hok = _validity_summary(data)
     info['WearTime(days)'] = total_time / (60 * 60 * 24)
     info['DataSpan(days)'] = (data.index[-1] - data.index[0]).total_seconds() / (60 * 60 * 24)
     info['NumInterrupts'] = num_interrupts
@@ -763,10 +759,10 @@ def flag_nonwear(
     window: str = '10s',
     stdtol: float = 15 / 1000,
     _inplace: bool = False,
-    _required_columns: Optional[Tuple[str, ...]] = None,
 ) -> Tuple[pd.DataFrame, Info]:
     """
     Flag nonwear episodes in the data by setting them to NA. Non-wear episodes are inferred from long periods of no movement.
+    Wear time and interruptions are calculated from rows with all three acceleration axes present.
 
     :param pandas.DataFrame data: A pandas.DataFrame of acceleration time-series. The index must be a DateTimeIndex.
     :type data: pandas.DataFrame.
@@ -796,9 +792,7 @@ def flag_nonwear(
             data.loc[start_time:start_time + length] = np.nan
     del nonwear_segments
 
-    total_time, num_interrupts, covers24hok = _validity_summary(
-        data, required_columns=_required_columns
-    )
+    total_time, num_interrupts, covers24hok = _validity_summary(data)
 
     info['NonwearTime(days)'] = total_nonwear / (60 * 60 * 24)
     info['NumNonwearEpisodes'] = count_nonwear
@@ -807,6 +801,33 @@ def flag_nonwear(
     info['Covers24hOK'] = covers24hok
 
     return data, info
+
+
+def _has_usable_temperature(data: pd.DataFrame, chunksize: int) -> bool:
+    """Check whether temperature correction can preserve every XYZ reading."""
+    if 'temperature' not in data:
+        return False
+
+    temperature = data['temperature']
+    dtype = np.result_type(_column_numpy_dtype(data, 'temperature'), np.float32)
+    for start in range(0, len(data), chunksize):
+        stop = start + chunksize
+        values = temperature.iloc[start:stop].to_numpy(
+            dtype=dtype, na_value=np.nan, copy=False
+        )
+        invalid = ~np.isfinite(values)
+        if not invalid.any():
+            continue
+        # One missing temperature on an acceleration row disables the
+        # temperature term for the whole fit. Return coefficients to inspect
+        # which model was used. A per-row temperature model would need an
+        # explicit policy for filling sensor gaps.
+        if np.isinf(values[invalid]).any() or any(
+            data[axis].iloc[start:stop].notna().to_numpy()[invalid].any()
+            for axis in _XYZ_COLUMNS
+        ):
+            return False
+    return True
 
 
 def calibrate_gravity(  # noqa: C901
@@ -819,10 +840,12 @@ def calibrate_gravity(  # noqa: C901
     return_coeffs: bool = False,
     chunksize: int = 1_000_000,
     _inplace: bool = False,
-    _require_complete_temperature: bool = False,
 ) -> Tuple[pd.DataFrame, Info]:
     """
     Gravity calibration method of van Hees et al. 2014 (https://pubmed.ncbi.nlm.nih.gov/25103964/)
+
+    Missing temperature on any row with acceleration, or infinite temperature,
+    selects an XYZ-only fit. The temperature column is retained.
 
     :param data: A pandas.DataFrame of acceleration time-series. It must contain
         at least columns `x,y,z` and the index must be a DateTimeIndex.
@@ -848,17 +871,7 @@ def calibrate_gravity(  # noqa: C901
 
     info: Info = {}
 
-    hasT = 'temperature' in data
-    if hasT and _require_complete_temperature:
-        # CSV channels can be sampled at different rates. An incomplete
-        # temperature channel stays in the output and the fit uses XYZ alone.
-        temperature_column = data['temperature']
-        hasT = all(
-            np.isfinite(
-                temperature_column.iloc[start:start + chunksize].to_numpy(copy=False)
-            ).all()
-            for start in range(0, len(data), chunksize)
-        )
+    hasT = _has_usable_temperature(data, chunksize)
     columns = _XYZ_COLUMNS + ('temperature',) if hasT else _XYZ_COLUMNS
     means, deviations, _ = _window_statistics(data, columns, window)
     xyz_deviations = deviations[:, :3]

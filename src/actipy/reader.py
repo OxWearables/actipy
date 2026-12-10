@@ -294,8 +294,7 @@ def read_device(input_file: str,
     _validate_resample_frequency(resample_hz)
     timer = Timer(verbose)
 
-    tabular_type = _tabular_file_type(input_file)
-    if tabular_type is not None:
+    if _tabular_file_type(input_file) is not None:
         data, info = _read_tabular(
             input_file, sample_rate, csv_txyz, verbose,
             allow_pickle=allow_pickle, time_unit=time_unit,
@@ -349,22 +348,14 @@ def read_device(input_file: str,
     if calibrate_gravity:
         timer.start("Gravity calibration...")
         calib_kwargs: CalibrateGravityOptions = calibrate_gravity_kwargs or {}
-        data, info_calib = P.calibrate_gravity(
-            data, _inplace=True,
-            **calib_kwargs,
-            **({"_require_complete_temperature": True} if tabular_type == ".csv" else {}),
-        )
+        data, info_calib = P.calibrate_gravity(data, _inplace=True, **calib_kwargs)
         info.update(info_calib)
         timer.stop()
 
     if detect_nonwear:
         timer.start("Nonwear detection...")
         nonwear_kwargs: FlagNonwearOptions = flag_nonwear_kwargs or {}
-        data, info_nonwear = P.flag_nonwear(
-            data, _inplace=True,
-            **nonwear_kwargs,
-            **({"_required_columns": P._XYZ_COLUMNS} if tabular_type == ".csv" else {}),
-        )
+        data, info_nonwear = P.flag_nonwear(data, _inplace=True, **nonwear_kwargs)
         info.update(info_nonwear)
         timer.stop()
 
@@ -553,7 +544,7 @@ def _read_device(input_file: str, verbose: bool = True) -> Tuple[pd.DataFrame, I
             print(f"Error: {e.filename} - {e.strerror}.")
 
 
-_TIME_UNITS = (None, 's', 'ms', 'us', 'ns')
+_TIME_UNITS = ('s', 'ms', 'us', 'ns')
 _TABULAR_OPTIONAL_COLUMNS = ('temperature', 'light')
 
 
@@ -592,9 +583,9 @@ def _read_tabular(
     """Read a CSV or pickle time series and return data and metadata."""
 
     _validate_tabular_sample_rate(sample_rate)
-    if time_unit not in _TIME_UNITS:
+    if time_unit is not None and time_unit not in _TIME_UNITS:
         raise ValueError(
-            f"time_unit must be None or one of {_TIME_UNITS[1:]}, got: {time_unit!r}"
+            f"time_unit must be None or one of {_TIME_UNITS}, got: {time_unit!r}"
         )
     timer = Timer(verbose)
     ftype = _tabular_file_type(input_file)
@@ -677,8 +668,13 @@ def _read_csv(
     optional = [c for c in optional if c in data.columns]
     for column in optional:
         values = data[column]
-        numeric = pd.to_numeric(values, errors='coerce')
-        if not pd.api.types.is_numeric_dtype(values) and (values.notna() & numeric.isna()).any():
+        if pd.api.types.is_numeric_dtype(values) and not pd.api.types.is_bool_dtype(values):
+            data[column] = values.astype('f4', copy=False)
+            continue
+        # CSV inference can yield booleans, including inside a mixed object
+        # column. Parse their text so True and False become missing readings.
+        numeric = pd.to_numeric(values.astype('string'), errors='coerce')
+        if (values.notna() & numeric.isna()).any():
             warnings.warn(
                 f"CSV column '{column}' contains nonnumeric readings treated as missing.",
                 stacklevel=4,
