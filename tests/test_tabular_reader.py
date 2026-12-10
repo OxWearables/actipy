@@ -263,24 +263,18 @@ def test_read_device_reports_missing_csv_columns(tmp_path):
 
 
 @pytest.mark.parametrize("suffix", [".csv", ".pkl"])
-def test_read_device_rejects_numeric_time_without_unit(tmp_path, suffix):
-    frame = _frame().reset_index()
-    frame["time"] = (frame["time"] - pd.Timestamp(0)) // pd.Timedelta("1ms")
-    path = tmp_path / f"sample{suffix}"
-    frame.to_csv(path, index=False) if suffix == ".csv" else frame.to_pickle(path)
-
-    with pytest.raises(ValueError, match="time_unit"):
-        _read(path, allow_pickle=True)
-
-
-@pytest.mark.parametrize("suffix", [".csv", ".pkl"])
-def test_read_device_reads_numeric_time_with_unit(tmp_path, suffix):
+def test_read_device_requires_and_uses_unit_for_numeric_time(tmp_path, suffix):
     expected = _frame()
     frame = expected.reset_index()
     frame["time"] = (frame["time"] - pd.Timestamp(0)) // pd.Timedelta("1ms")
     path = tmp_path / f"sample{suffix}"
-    frame.to_csv(path, index=False) if suffix == ".csv" else frame.to_pickle(path)
+    if suffix == ".csv":
+        frame.to_csv(path, index=False)
+    else:
+        frame.to_pickle(path)
 
+    with pytest.raises(ValueError, match="time_unit"):
+        _read(path, allow_pickle=True)
     data, info = _read(path, allow_pickle=True, time_unit="ms")
 
     assert (data.index == expected.index).all()

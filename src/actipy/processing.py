@@ -207,19 +207,19 @@ def _validity_summary(
     for start in range(0, len(data), chunksize):
         stop = min(start + chunksize, len(data))
         size = stop - start
-        valid_required: NDArray[np.bool_] = np.ones(size, dtype=bool)
+        valid_xyz: NDArray[np.bool_] = np.ones(size, dtype=bool)
         valid_any: NDArray[np.bool_] = np.zeros(size, dtype=bool)
 
         for column, values in column_arrays:
             valid = pd.notna(values[start:stop])
             valid_any |= valid
             if column in _XYZ_COLUMNS:
-                valid_required &= valid
+                valid_xyz &= valid
 
         times = _timestamps_to_ns(
             data.index.asi8[start:stop], timestamp_scale
         )
-        valid_times = times[valid_required]
+        valid_times = times[valid_xyz]
         if len(valid_times):
             if previous_valid_time is not None:
                 difference = int(valid_times[0]) - previous_valid_time
@@ -822,7 +822,7 @@ def _has_usable_temperature(data: pd.DataFrame, chunksize: int) -> bool:
         # temperature term for the whole fit. Return coefficients to inspect
         # which model was used. A per-row temperature model would need an
         # explicit policy for filling sensor gaps.
-        if np.isinf(values[invalid]).any() or any(
+        if np.isinf(values).any() or any(
             data[axis].iloc[start:stop].notna().to_numpy()[invalid].any()
             for axis in _XYZ_COLUMNS
         ):

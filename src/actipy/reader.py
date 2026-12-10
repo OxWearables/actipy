@@ -653,38 +653,37 @@ def _read_csv(
         raise ValueError(
             f"csv_txyz must be 4 distinct comma-separated column names, got: '{csv_txyz}'"
         )
-    tcol, xcol, ycol, zcol = cols
-    optional = [c for c in _TABULAR_OPTIONAL_COLUMNS if c not in cols]
-    wanted = set(cols) | set(_TABULAR_OPTIONAL_COLUMNS)
+    tcol, *axes = cols
+    wanted = set(cols).union(_TABULAR_OPTIONAL_COLUMNS)
     data = pd.read_csv(
         input_file,
         usecols=lambda c: c in wanted,
-        dtype=dict.fromkeys((xcol, ycol, zcol), 'f4'),
+        dtype=dict.fromkeys(axes, 'f4'),
         compression=compression,
     )
     missing = [c for c in cols if c not in data.columns]
     if missing:
         raise ValueError(f"CSV file is missing columns: {missing}")
-    optional = [c for c in optional if c in data.columns]
+    optional = [c for c in _TABULAR_OPTIONAL_COLUMNS if c in data.columns and c not in cols]
     for column in optional:
         values = data[column]
-        if pd.api.types.is_numeric_dtype(values) and not pd.api.types.is_bool_dtype(values):
-            data[column] = values.astype('f4', copy=False)
-            continue
-        # CSV inference can yield booleans, including inside a mixed object
-        # column. Parse their text so True and False become missing readings.
-        numeric = pd.to_numeric(values.astype('string'), errors='coerce')
-        if (values.notna() & numeric.isna()).any():
-            warnings.warn(
-                f"CSV column '{column}' contains nonnumeric readings treated as missing.",
-                stacklevel=4,
-            )
-        data[column] = numeric.astype('f4', copy=False)
-    data[tcol] = _parse_tabular_time(data[tcol], time_unit)
-    data = data.set_index(tcol)
-    data = data.rename(columns={xcol: 'x', ycol: 'y', zcol: 'z'})
-    data = data[['x', 'y', 'z', *optional]]
-    return data
+        if pd.api.types.is_bool_dtype(values) or not pd.api.types.is_numeric_dtype(values):
+            # CSV inference can yield booleans inside mixed columns. Parsing
+            # their text makes them missing instead of converting them to 0/1.
+            numeric = pd.to_numeric(values.astype('string'), errors='coerce')
+            if (values.notna() & numeric.isna()).any():
+                warnings.warn(
+                    f"CSV column '{column}' contains nonnumeric readings treated as missing.",
+                    stacklevel=4,
+                )
+            values = numeric
+        data[column] = values.astype('f4', copy=False)
+
+    index = _parse_tabular_time(data[tcol], time_unit)
+    result = data[[*axes, *optional]]
+    result.columns = ['x', 'y', 'z', *optional]
+    result.index = index
+    return result
 
 
 def _parse_tabular_time(values: Any, time_unit: Optional[str]) -> pd.DatetimeIndex:
