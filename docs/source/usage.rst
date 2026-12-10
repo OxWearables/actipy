@@ -1,18 +1,18 @@
 Usage
 =====
 
-Prerequisite 
+Prerequisite
 ------------
 
-- Python 3.8 or greater
-    .. code-block:: console
+Python 3.8 or greater is required.
 
-        $ python --version  # or python3 --version
+.. code-block:: console
 
-- Java 8 (1.8.0) or greater
-    .. code-block:: console
+    $ python --version  # or python3 --version
 
-        $ java -version
+**Starting with actipy 4.0.0**, you can install actipy and read all supported
+device files without Java. With earlier versions, reading Axivity, ActiGraph,
+or GENEActiv files requires a Java 8 or newer runtime, such as OpenJDK.
 
 
 Installation

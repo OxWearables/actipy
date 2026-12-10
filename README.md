@@ -20,10 +20,9 @@ Axivity3 is the activity tracker watch used in the large-scale
     $ python --version  # or python3 --version
     ```
 
-- ☕ Java 8 (1.8.0) or greater
-    ```console
-    $ java -version
-    ```
+**Starting with actipy 4.0.0**, you can install actipy and read all supported
+device files without Java. With earlier versions, reading Axivity, ActiGraph,
+or GENEActiv files requires a Java 8 or newer runtime, such as OpenJDK.
 
 ### 📦 Install
 
