@@ -203,7 +203,7 @@ def test_processing_preserves_xyz_with_optional_sensor_gaps(tmp_path, temperatur
     else:
         raw, _ = _read(path)
         if route == "process":
-            data, info = reader.process(raw, 10, **options)
+            data, info = reader.process(raw, sample_rate=10, **options)
         else:
             pickle_path = tmp_path / "sample.pkl"
             raw.to_pickle(pickle_path)

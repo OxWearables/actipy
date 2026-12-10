@@ -26,6 +26,10 @@ Installation
 Basic example
 -------------
 
+Pass the file path positionally or as ``input_file=``. All options are
+keyword-only. For example, update ``read_device(path, 20)`` to
+``read_device(path, lowpass_hz=20)``.
+
 Process an Axivity file (.cwa):
 
 .. code-block:: python
@@ -124,6 +128,9 @@ data processing routines (low-pass filtering, calibration, non-wear detection
 and resampling), you can do it by converting your data to a Pandas dataframe and
 using :code:`actipy.process`.
 
+Pass ``data`` positionally or by keyword. The sample rate is required and
+must be passed by name, as must all processing options. For example, update
+``process(data, 100, 20)`` to ``process(data, sample_rate=100, lowpass_hz=20)``.
 
 .. code-block:: python
 

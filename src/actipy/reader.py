@@ -117,6 +117,7 @@ def _validate_resample_frequency(resample_hz: object) -> None:
 
 
 def read_device(input_file: str,
+                *,
                 lowpass_hz: Frequency = 20,
                 calibrate_gravity: bool = True,
                 detect_nonwear: bool = True,
@@ -128,13 +129,12 @@ def read_device(input_file: str,
                 start_first_complete_minute: bool = False,
                 calibrate_gravity_kwargs: Optional[CalibrateGravityOptions] = None,
                 flag_nonwear_kwargs: Optional[FlagNonwearOptions] = None,
-                verbose: bool = True,
-                *,
                 csv_sample_rate: SampleRate = None,
                 csv_txyz: str = 'time,x,y,z',
                 csv_time_unit: Optional[str] = None,
                 csv_sort_timestamps: bool = False,
-                allow_pickle: bool = False) -> Tuple[pd.DataFrame, Info]:
+                allow_pickle: bool = False,
+                verbose: bool = True) -> Tuple[pd.DataFrame, Info]:
     """
     Read and process accelerometer device file.
 
@@ -181,8 +181,6 @@ def read_device(input_file: str,
     :param flag_nonwear_kwargs: Additional keyword arguments for the flag_nonwear
         function (e.g., {'patience': '60m'}). Defaults to None.
     :type flag_nonwear_kwargs: dict, optional
-    :param verbose: Print progress messages. Defaults to True.
-    :type verbose: bool, optional
     :param csv_sample_rate: Positive finite sample rate (Hz) of a CSV or pickle
         input. None or 0 infers the rate from the most common timestamp
         difference, rounding rates of at least 1 Hz to the nearest integer.
@@ -207,6 +205,8 @@ def read_device(input_file: str,
         from trusted sources, since unpickling can execute arbitrary code.
         Defaults to False.
     :type allow_pickle: bool, optional
+    :param verbose: Print progress messages. Defaults to True.
+    :type verbose: bool, optional
     :return: A tuple (data, info) where:
 
         - **data** (pandas.DataFrame): Processed acceleration time-series with
@@ -356,7 +356,7 @@ def read_device(input_file: str,
     return data, info
 
 
-def process(data: pd.DataFrame, sample_rate: float,
+def process(data: pd.DataFrame, *, sample_rate: float,
             lowpass_hz: Frequency = 20,
             calibrate_gravity: bool = True,
             detect_nonwear: bool = True,
