@@ -80,8 +80,11 @@ Output:
 CSV and pickle files
 ....................
 :code:`actipy.read_device` applies the same processing pipeline to CSV files
-holding columns :code:`time,x,y,z`. Columns named :code:`temperature` and
-:code:`light` are kept if present. Pandas pickle files require
+holding columns :code:`time,x,y,z`. Optional readings in
+:code:`temperature` and :code:`light` are kept. Nonnumeric readings in those
+columns are treated as missing with a warning. If temperature is incomplete,
+gravity calibration uses XYZ alone. Wear time is based on XYZ availability.
+Pandas pickle files require
 :code:`allow_pickle=True`. Enable it only for files from trusted sources
 because unpickling can execute arbitrary code.
 
@@ -106,10 +109,11 @@ rates of at least 1 Hz are rounded to the nearest integer. Pass a positive
 finite :code:`sample_rate` to set it explicitly, or pass :code:`0` to infer it.
 
 Numeric timestamps are rejected unless :code:`time_unit` (:code:`'s'`,
-:code:`'ms'`, :code:`'us'` or :code:`'ns'`) gives their unit. Rows whose
-timestamps go backwards are sorted by time with a warning, e.g. after a
-daylight saving clock change. Disorder within the first 100 rows raises an
-error instead.
+:code:`'ms'`, :code:`'us'` or :code:`'ns'`) gives their unit. Backward
+timestamps raise an error by default. Pass :code:`sort_timestamps=True` for
+shuffled rows whose timestamps already identify unambiguous instants.
+Resolve repeated local times from daylight saving changes and convert them
+to UTC before reading.
 
 Custom data format
 ..................

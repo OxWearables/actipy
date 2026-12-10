@@ -763,6 +763,7 @@ def flag_nonwear(
     window: str = '10s',
     stdtol: float = 15 / 1000,
     _inplace: bool = False,
+    _required_columns: Optional[Tuple[str, ...]] = None,
 ) -> Tuple[pd.DataFrame, Info]:
     """
     Flag nonwear episodes in the data by setting them to NA. Non-wear episodes are inferred from long periods of no movement.
@@ -795,7 +796,9 @@ def flag_nonwear(
             data.loc[start_time:start_time + length] = np.nan
     del nonwear_segments
 
-    total_time, num_interrupts, covers24hok = _validity_summary(data)
+    total_time, num_interrupts, covers24hok = _validity_summary(
+        data, required_columns=_required_columns
+    )
 
     info['NonwearTime(days)'] = total_nonwear / (60 * 60 * 24)
     info['NumNonwearEpisodes'] = count_nonwear
@@ -816,6 +819,7 @@ def calibrate_gravity(  # noqa: C901
     return_coeffs: bool = False,
     chunksize: int = 1_000_000,
     _inplace: bool = False,
+    _require_complete_temperature: bool = False,
 ) -> Tuple[pd.DataFrame, Info]:
     """
     Gravity calibration method of van Hees et al. 2014 (https://pubmed.ncbi.nlm.nih.gov/25103964/)
@@ -845,6 +849,16 @@ def calibrate_gravity(  # noqa: C901
     info: Info = {}
 
     hasT = 'temperature' in data
+    if hasT and _require_complete_temperature:
+        # CSV channels can be sampled at different rates. An incomplete
+        # temperature channel stays in the output and the fit uses XYZ alone.
+        temperature_column = data['temperature']
+        hasT = all(
+            np.isfinite(
+                temperature_column.iloc[start:start + chunksize].to_numpy(copy=False)
+            ).all()
+            for start in range(0, len(data), chunksize)
+        )
     columns = _XYZ_COLUMNS + ('temperature',) if hasT else _XYZ_COLUMNS
     means, deviations, _ = _window_statistics(data, columns, window)
     xyz_deviations = deviations[:, :3]
