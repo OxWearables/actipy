@@ -20,7 +20,7 @@ This document describes all fields that may appear in the `info` dictionary retu
 - **StartTime**: Timestamp marking the beginning of the data recording (format: "YYYY-MM-DD HH:MM:SS").
 - **EndTime**: Timestamp marking the end of the data recording (format: "YYYY-MM-DD HH:MM:SS").
 - **NumTicks**: Total number of data points recorded.
-- **WearTime(days)**: Total time the device was worn, expressed in days. This is the sum of all valid (non-NaN) data segments with gaps smaller than 1 second. This value is updated if nonwear detection is performed to exclude segments flagged as nonwear.
+- **WearTime(days)**: Total time the device was worn, expressed in days. This sums gaps smaller than 1 second between consecutive samples with all three acceleration axes present. This value is updated if nonwear detection is performed to exclude segments flagged as nonwear.
 - **DataSpan(days)**: Time span of the data (difference between last and first timestamps), expressed in days.
 - **NumInterrupts**: Number of interruptions in the data recording (gaps larger than 1 second between consecutive samples). This value is updated after nonwear detection - nonwear episodes are counted as additional interrupts.
 - **Covers24hOK**: A binary indicator (1 for yes, 0 for no) showing whether the data covers all 24 hours of the day with at least 1% coverage per hour. This value is updated after nonwear detection to reflect coverage excluding nonwear periods.

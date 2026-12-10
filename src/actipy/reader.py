@@ -39,10 +39,11 @@ import struct
 import subprocess
 import tempfile
 import time
+import warnings
 import zipfile
 from datetime import datetime
 from io import BufferedIOBase, BufferedReader
-from numbers import Real
+from numbers import Number, Real
 from typing import (
     IO,
     Any,
@@ -144,8 +145,10 @@ def read_device(input_file: str,
                 flag_nonwear_kwargs: Optional[FlagNonwearOptions] = None,
                 verbose: bool = True,
                 *,
-                sample_rate: SampleRate = None,
+                csv_sample_rate: SampleRate = None,
                 csv_txyz: str = 'time,x,y,z',
+                csv_time_unit: Optional[str] = None,
+                csv_sort_timestamps: bool = False,
                 allow_pickle: bool = False) -> Tuple[pd.DataFrame, Info]:
     """
     Read and process accelerometer device file.
@@ -195,15 +198,26 @@ def read_device(input_file: str,
     :type flag_nonwear_kwargs: dict, optional
     :param verbose: Print progress messages. Defaults to True.
     :type verbose: bool, optional
-    :param sample_rate: Positive finite sample rate (Hz) of a CSV or pickle
+    :param csv_sample_rate: Positive finite sample rate (Hz) of a CSV or pickle
         input. None or 0 infers the rate from the most common timestamp
         difference, rounding rates of at least 1 Hz to the nearest integer.
         Ignored for device files. Defaults to None.
-    :type sample_rate: int or float, optional
+    :type csv_sample_rate: int or float, optional
     :param csv_txyz: Comma-separated names of the CSV time, x, y and z
-        columns, in that order. They are renamed to time, x, y, z. Ignored for
+        columns, in that order. They are renamed to time, x, y, z. Columns
+        named temperature and light are also kept if present. Ignored for
         other file types. Defaults to 'time,x,y,z'.
     :type csv_txyz: str, optional
+    :param csv_time_unit: Unit of numeric Unix timestamps in a CSV or pickle.
+        Use 's', 'ms', 'us' or 'ns' for values counted from 1970-01-01.
+        Defaults to None, which rejects numeric timestamps. Ignored for
+        device files.
+    :type csv_time_unit: str, optional
+    :param csv_sort_timestamps: Stably reorder whole CSV or pickle rows when
+        timestamps go backward. Defaults to False, which rejects backward
+        timestamps. Convert repeated local times to UTC before reading.
+        Ignored for device files.
+    :type csv_sort_timestamps: bool, optional
     :param allow_pickle: Allow reading pickle files. Set to True only for files
         from trusted sources, since unpickling can execute arbitrary code.
         Defaults to False.
@@ -282,7 +296,9 @@ def read_device(input_file: str,
 
     if _tabular_file_type(input_file) is not None:
         data, info = _read_tabular(
-            input_file, sample_rate, csv_txyz, verbose, allow_pickle=allow_pickle
+            input_file, csv_sample_rate, csv_txyz, verbose,
+            time_unit=csv_time_unit, sort_timestamps=csv_sort_timestamps,
+            allow_pickle=allow_pickle,
         )
     else:
         data, info = _read_device(input_file, verbose)
@@ -332,9 +348,7 @@ def read_device(input_file: str,
     if calibrate_gravity:
         timer.start("Gravity calibration...")
         calib_kwargs: CalibrateGravityOptions = calibrate_gravity_kwargs or {}
-        data, info_calib = P.calibrate_gravity(
-            data, _inplace=True, **calib_kwargs
-        )
+        data, info_calib = P.calibrate_gravity(data, _inplace=True, **calib_kwargs)
         info.update(info_calib)
         timer.stop()
 
@@ -530,6 +544,10 @@ def _read_device(input_file: str, verbose: bool = True) -> Tuple[pd.DataFrame, I
             print(f"Error: {e.filename} - {e.strerror}.")
 
 
+_TIME_UNITS = ('s', 'ms', 'us', 'ns')
+_TABULAR_OPTIONAL_COLUMNS = ('temperature', 'light')
+
+
 def _tabular_file_type(input_file: str) -> Optional[str]:
     """Return '.csv' or '.pkl' for (possibly compressed) tabular files."""
 
@@ -549,7 +567,7 @@ def _validate_tabular_sample_rate(sample_rate: object) -> None:
         or not math.isfinite(sample_rate)
         or sample_rate < 0
     ):
-        raise ValueError("sample_rate must be None, 0, or a positive finite number.")
+        raise ValueError("csv_sample_rate must be None, 0, or a positive finite number.")
 
 
 def _read_tabular(
@@ -559,10 +577,16 @@ def _read_tabular(
     verbose: bool = True,
     *,
     allow_pickle: bool = False,
+    time_unit: Optional[str] = None,
+    sort_timestamps: bool = False,
 ) -> Tuple[pd.DataFrame, Info]:
     """Read a CSV or pickle time series and return data and metadata."""
 
     _validate_tabular_sample_rate(sample_rate)
+    if time_unit is not None and time_unit not in _TIME_UNITS:
+        raise ValueError(
+            f"csv_time_unit must be None or one of {_TIME_UNITS}, got: {time_unit!r}"
+        )
     timer = Timer(verbose)
     ftype = _tabular_file_type(input_file)
     # Pandas does not infer .lzma. Its xz reader detects both LZMA containers.
@@ -578,22 +602,7 @@ def _read_tabular(
 
     timer.start("Reading file...")
     if ftype == ".csv":
-        cols = [c.strip() for c in csv_txyz.split(',')]
-        if len(cols) != 4:
-            raise ValueError(
-                f"csv_txyz must be 4 comma-separated column names, got: '{csv_txyz}'"
-            )
-        tcol, xcol, ycol, zcol = cols
-        data = pd.read_csv(
-            input_file,
-            usecols=cols,
-            dtype={xcol: 'f4', ycol: 'f4', zcol: 'f4'},
-            compression=compression,
-        )
-        data[tcol] = pd.to_datetime(data[tcol])
-        data = data.set_index(tcol)
-        data = data.rename(columns={xcol: 'x', ycol: 'y', zcol: 'z'})
-        data = data[['x', 'y', 'z']]
+        data = _read_csv(input_file, csv_txyz, compression, time_unit)
     elif ftype == ".pkl":
         if allow_pickle is not True:
             raise ValueError(
@@ -607,7 +616,7 @@ def _read_tabular(
             )
         if not isinstance(data.index, pd.DatetimeIndex) and 'time' in data.columns:
             data = data.set_index('time')
-            data.index = pd.to_datetime(data.index)
+            data.index = _parse_tabular_time(data.index, time_unit)
         missing = [c for c in ('x', 'y', 'z') if c not in data.columns]
         if missing:
             raise ValueError(f"Pickle DataFrame is missing columns: {missing}")
@@ -618,6 +627,7 @@ def _read_tabular(
     else:
         raise ValueError(f"Unknown tabular file extension: {input_file}")
     data.index.name = 'time'
+    data = _sort_tabular_timestamps(data, sort_timestamps)
     timer.stop()
 
     if sample_rate is None or sample_rate == 0:
@@ -630,6 +640,88 @@ def _read_tabular(
     return data, info
 
 
+def _read_csv(
+    input_file: str,
+    csv_txyz: str,
+    compression: Literal["xz", "infer"],
+    time_unit: Optional[str],
+) -> pd.DataFrame:
+    """Read x, y, z (plus temperature and light if present) from a CSV file."""
+
+    cols = [c.strip() for c in csv_txyz.split(',')]
+    if len(cols) != 4 or len(set(cols)) != 4:
+        raise ValueError(
+            f"csv_txyz must be 4 distinct comma-separated column names, got: '{csv_txyz}'"
+        )
+    tcol, *axes = cols
+    wanted = set(cols).union(_TABULAR_OPTIONAL_COLUMNS)
+    data = pd.read_csv(
+        input_file,
+        usecols=lambda c: c in wanted,
+        dtype=dict.fromkeys(axes, 'f4'),
+        compression=compression,
+    )
+    missing = [c for c in cols if c not in data.columns]
+    if missing:
+        raise ValueError(f"CSV file is missing columns: {missing}")
+    optional = [c for c in _TABULAR_OPTIONAL_COLUMNS if c in data.columns and c not in cols]
+    for column in optional:
+        values = data[column]
+        if pd.api.types.is_bool_dtype(values) or not pd.api.types.is_numeric_dtype(values):
+            # CSV inference can yield booleans inside mixed columns. Parsing
+            # their text makes them missing instead of converting them to 0/1.
+            numeric = pd.to_numeric(values.astype('string'), errors='coerce')
+            if (values.notna() & numeric.isna()).any():
+                warnings.warn(
+                    f"CSV column '{column}' contains nonnumeric readings treated as missing.",
+                    stacklevel=4,
+                )
+            values = numeric
+        data[column] = values.astype('f4', copy=False)
+
+    index = _parse_tabular_time(data[tcol], time_unit)
+    result = data[[*axes, *optional]]
+    result.columns = ['x', 'y', 'z', *optional]
+    result.index = index
+    return result
+
+
+def _parse_tabular_time(values: Any, time_unit: Optional[str]) -> pd.DatetimeIndex:
+    """Convert timestamps to datetimes, requiring a unit for numeric values."""
+
+    if isinstance(values.dtype, pd.CategoricalDtype):
+        values = values.astype(object)
+    kind = pd.api.types.infer_dtype(values, skipna=True)
+    if kind in ('integer', 'floating', 'mixed-integer-float'):
+        if time_unit is None:
+            raise ValueError(
+                "Timestamps are numeric; pass csv_time_unit ('s', 'ms', 'us' or 'ns') "
+                "to say what unit they count since 1970-01-01."
+            )
+        return pd.DatetimeIndex(pd.to_datetime(values, unit=time_unit))
+    if kind in ('mixed', 'mixed-integer') and any(isinstance(value, Number) for value in values):
+        raise ValueError("Timestamps mix numeric and nonnumeric values.")
+    return pd.DatetimeIndex(pd.to_datetime(values))
+
+
+def _sort_tabular_timestamps(data: pd.DataFrame, sort_timestamps: bool) -> pd.DataFrame:
+    """Validate timestamps and sort only when the caller opts in."""
+
+    if not isinstance(sort_timestamps, bool):
+        raise ValueError("csv_sort_timestamps must be True or False.")
+    if data.index.is_monotonic_increasing:
+        return data
+    if data.index.hasnans:
+        raise ValueError("Timestamps contain missing values.")
+    if not sort_timestamps:
+        raise ValueError(
+            "Timestamps are out of order. Convert repeated local times to UTC, "
+            "or pass csv_sort_timestamps=True for shuffled rows with unambiguous timestamps."
+        )
+    warnings.warn("Sorting out-of-order timestamps.", stacklevel=4)
+    return data.sort_index(kind='stable')
+
+
 def _infer_tabular_sample_rate(t: pd.DatetimeIndex) -> float:
     """Infer the sample rate from the most common timestamp difference."""
 
@@ -640,7 +732,7 @@ def _infer_tabular_sample_rate(t: pd.DatetimeIndex) -> float:
     if len(tdiff) == 0:
         raise ValueError(
             "Cannot infer sample rate from fewer than two distinct timestamps; "
-            "pass sample_rate explicitly."
+            "pass csv_sample_rate explicitly."
         )
     values, counts = np.unique(tdiff, return_counts=True)
     freq = pd.Timedelta(values[np.argmax(counts)])

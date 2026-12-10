@@ -109,7 +109,7 @@ data, info = actipy.read_device(
 ```
 
 ### 📊 Processing a CSV or pickle file
-`read_device` runs the same processing pipeline on CSV files of raw acceleration with columns `time,x,y,z`. Pandas pickle files require `allow_pickle=True`. Enable it only for files from trusted sources because unpickling can execute arbitrary code.
+`read_device` runs the same processing pipeline on CSV files of raw acceleration with columns `time,x,y,z`. Optional `temperature` and `light` readings are kept. Nonnumeric readings in those columns are treated as missing with a warning. If a row with acceleration lacks temperature, gravity calibration uses XYZ alone. Wear time is based on XYZ availability. Pandas pickle files require `allow_pickle=True`. Enable it only for files from trusted sources because unpickling can execute arbitrary code.
 
 ```python
 data, info = actipy.read_device("sample.csv.gz")
@@ -117,11 +117,16 @@ data, info = actipy.read_device("sample.csv.gz")
 # CSV with differently named columns (given in time,x,y,z order)
 data, info = actipy.read_device("sample.csv", csv_txyz="timestamp,ax,ay,az")
 
+# Unix epoch timestamps in milliseconds
+data, info = actipy.read_device("sample.csv", csv_time_unit="ms")
+
 # Pickle from a trusted source
 data, info = actipy.read_device("sample.pkl", allow_pickle=True)
 ```
 
-CSV and pickle files support gzip, ZIP, bzip2, XZ, and legacy LZMA compression. By default the sample rate is inferred from the most common time step. Inferred rates of at least 1 Hz are rounded to the nearest integer. Pass a positive finite `sample_rate` to set it explicitly, or pass `0` to infer it.
+CSV and pickle files support gzip, ZIP, bzip2, XZ, and legacy LZMA compression. By default the sample rate is inferred from the most common time step. Inferred rates of at least 1 Hz are rounded to the nearest integer. Pass a positive finite `csv_sample_rate` to set it explicitly, or pass `0` to infer it.
+
+For CSV and pickle, `csv_time_unit` (`'s'`, `'ms'`, `'us'` or `'ns'`) is required for numeric Unix timestamps. Backward timestamps raise an error by default. Pass `csv_sort_timestamps=True` to reorder shuffled rows whose timestamps already identify unambiguous instants. Resolve repeated local times from daylight saving changes and convert them to UTC before reading.
 
 ### 📊 Processing a custom data frame
 You can also use the routines in `actipy.processing` to process an in-memory data frame, or for more fine-grained control:
@@ -138,7 +143,7 @@ data, info_resample = P.resample(data, 50)
 See the [documentation](https://actipy.readthedocs.io/en/latest/) for more.
 
 ### 💻 Processing from the command line
-We also provide a command-line tool to process a device file (currently, only AX3 and AX6 are supported) and output to CSV:
+The `read_cwa` command processes accelerometer device files and writes the results to CSV.
 ```bash
 $ read_cwa sample.cwa.gz -o outputs --lowpass-hz 20 --resample-hz 50 --calibrate-gravity --detect-nonwear
 ```
@@ -146,7 +151,6 @@ $ read_cwa sample.cwa.gz -o outputs --lowpass-hz 20 --resample-hz 50 --calibrate
 Outputs:
   - 📄 `outputs/sample/sample.csv.gz`
   - 📋 `outputs/sample/sample-Info.json`
-
 
 ## 🤝 Contributing
 If you would like to contribute to this repository, please check out [CONTRIBUTING.md](https://github.com/OxWearables/actipy/blob/main/CONTRIBUTING.md).
