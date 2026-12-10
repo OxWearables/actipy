@@ -145,11 +145,11 @@ def read_device(input_file: str,
                 flag_nonwear_kwargs: Optional[FlagNonwearOptions] = None,
                 verbose: bool = True,
                 *,
-                sample_rate: SampleRate = None,
+                csv_sample_rate: SampleRate = None,
                 csv_txyz: str = 'time,x,y,z',
-                allow_pickle: bool = False,
-                time_unit: Optional[str] = None,
-                sort_timestamps: bool = False) -> Tuple[pd.DataFrame, Info]:
+                csv_time_unit: Optional[str] = None,
+                csv_sort_timestamps: bool = False,
+                allow_pickle: bool = False) -> Tuple[pd.DataFrame, Info]:
     """
     Read and process accelerometer device file.
 
@@ -198,30 +198,30 @@ def read_device(input_file: str,
     :type flag_nonwear_kwargs: dict, optional
     :param verbose: Print progress messages. Defaults to True.
     :type verbose: bool, optional
-    :param sample_rate: Positive finite sample rate (Hz) of a CSV or pickle
+    :param csv_sample_rate: Positive finite sample rate (Hz) of a CSV or pickle
         input. None or 0 infers the rate from the most common timestamp
         difference, rounding rates of at least 1 Hz to the nearest integer.
         Ignored for device files. Defaults to None.
-    :type sample_rate: int or float, optional
+    :type csv_sample_rate: int or float, optional
     :param csv_txyz: Comma-separated names of the CSV time, x, y and z
         columns, in that order. They are renamed to time, x, y, z. Columns
         named temperature and light are also kept if present. Ignored for
         other file types. Defaults to 'time,x,y,z'.
     :type csv_txyz: str, optional
+    :param csv_time_unit: Unit of numeric Unix timestamps in a CSV or pickle.
+        Use 's', 'ms', 'us' or 'ns' for values counted from 1970-01-01.
+        Defaults to None, which rejects numeric timestamps. Ignored for
+        device files.
+    :type csv_time_unit: str, optional
+    :param csv_sort_timestamps: Stably reorder whole CSV or pickle rows when
+        timestamps go backward. Defaults to False, which rejects backward
+        timestamps. Convert repeated local times to UTC before reading.
+        Ignored for device files.
+    :type csv_sort_timestamps: bool, optional
     :param allow_pickle: Allow reading pickle files. Set to True only for files
         from trusted sources, since unpickling can execute arbitrary code.
         Defaults to False.
     :type allow_pickle: bool, optional
-    :param time_unit: Unit of numeric (epoch) timestamps in a CSV or pickle
-        input: 's', 'ms', 'us' or 'ns'. Numeric timestamps are rejected when
-        None, so that e.g. milliseconds are never read as nanoseconds.
-        Defaults to None.
-    :type time_unit: str, optional
-    :param sort_timestamps: Sort out-of-order CSV or pickle rows by time.
-        Defaults to False, which rejects backward timestamps. Enable sorting
-        only for shuffled rows with unambiguous timestamps. Convert local
-        timestamps that repeat during a clock change to UTC before reading.
-    :type sort_timestamps: bool, optional
     :return: A tuple (data, info) where:
 
         - **data** (pandas.DataFrame): Processed acceleration time-series with
@@ -296,9 +296,9 @@ def read_device(input_file: str,
 
     if _tabular_file_type(input_file) is not None:
         data, info = _read_tabular(
-            input_file, sample_rate, csv_txyz, verbose,
-            allow_pickle=allow_pickle, time_unit=time_unit,
-            sort_timestamps=sort_timestamps,
+            input_file, csv_sample_rate, csv_txyz, verbose,
+            time_unit=csv_time_unit, sort_timestamps=csv_sort_timestamps,
+            allow_pickle=allow_pickle,
         )
     else:
         data, info = _read_device(input_file, verbose)
@@ -567,7 +567,7 @@ def _validate_tabular_sample_rate(sample_rate: object) -> None:
         or not math.isfinite(sample_rate)
         or sample_rate < 0
     ):
-        raise ValueError("sample_rate must be None, 0, or a positive finite number.")
+        raise ValueError("csv_sample_rate must be None, 0, or a positive finite number.")
 
 
 def _read_tabular(
@@ -585,7 +585,7 @@ def _read_tabular(
     _validate_tabular_sample_rate(sample_rate)
     if time_unit is not None and time_unit not in _TIME_UNITS:
         raise ValueError(
-            f"time_unit must be None or one of {_TIME_UNITS}, got: {time_unit!r}"
+            f"csv_time_unit must be None or one of {_TIME_UNITS}, got: {time_unit!r}"
         )
     timer = Timer(verbose)
     ftype = _tabular_file_type(input_file)
@@ -695,7 +695,7 @@ def _parse_tabular_time(values: Any, time_unit: Optional[str]) -> pd.DatetimeInd
     if kind in ('integer', 'floating', 'mixed-integer-float'):
         if time_unit is None:
             raise ValueError(
-                "Timestamps are numeric; pass time_unit ('s', 'ms', 'us' or 'ns') "
+                "Timestamps are numeric; pass csv_time_unit ('s', 'ms', 'us' or 'ns') "
                 "to say what unit they count since 1970-01-01."
             )
         return pd.DatetimeIndex(pd.to_datetime(values, unit=time_unit))
@@ -708,7 +708,7 @@ def _order_tabular_time(data: pd.DataFrame, sort_timestamps: bool) -> pd.DataFra
     """Validate timestamps and sort only when the caller opts in."""
 
     if not isinstance(sort_timestamps, bool):
-        raise ValueError("sort_timestamps must be True or False.")
+        raise ValueError("csv_sort_timestamps must be True or False.")
     if data.index.is_monotonic_increasing:
         return data
     if data.index.hasnans:
@@ -716,7 +716,7 @@ def _order_tabular_time(data: pd.DataFrame, sort_timestamps: bool) -> pd.DataFra
     if not sort_timestamps:
         raise ValueError(
             "Timestamps are out of order. Convert repeated local times to UTC, "
-            "or pass sort_timestamps=True for shuffled rows with unambiguous timestamps."
+            "or pass csv_sort_timestamps=True for shuffled rows with unambiguous timestamps."
         )
     warnings.warn("Sorting out-of-order timestamps.", stacklevel=4)
     return data.sort_index(kind='stable')
@@ -732,7 +732,7 @@ def _infer_tabular_sample_rate(t: pd.DatetimeIndex) -> float:
     if len(tdiff) == 0:
         raise ValueError(
             "Cannot infer sample rate from fewer than two distinct timestamps; "
-            "pass sample_rate explicitly."
+            "pass csv_sample_rate explicitly."
         )
     values, counts = np.unique(tdiff, return_counts=True)
     freq = pd.Timedelta(values[np.argmax(counts)])

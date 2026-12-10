@@ -119,15 +119,15 @@ def test_read_device_uses_given_sample_rate(tmp_path):
     path = tmp_path / "sample.pkl"
     _frame().to_pickle(path)
 
-    _, info = _read(path, sample_rate=25, allow_pickle=True)
+    _, info = _read(path, csv_sample_rate=25, allow_pickle=True)
 
     assert info["SampleRate"] == 25.0
 
 
 @pytest.mark.parametrize("rate", [-1, float("nan"), float("inf"), True, "50"])
 def test_read_device_rejects_invalid_sample_rate(tmp_path, rate):
-    with pytest.raises(ValueError, match="sample_rate must be"):
-        _read(tmp_path / "sample.csv", sample_rate=rate)
+    with pytest.raises(ValueError, match="csv_sample_rate must be"):
+        _read(tmp_path / "sample.csv", csv_sample_rate=rate)
 
 
 def test_read_device_infers_sub_hertz_sample_rate(tmp_path):
@@ -137,7 +137,7 @@ def test_read_device_infers_sub_hertz_sample_rate(tmp_path):
 
     data, info = reader.read_device(
         str(path), lowpass_hz=None, calibrate_gravity=False, detect_nonwear=False,
-        sample_rate=0, verbose=False,
+        csv_sample_rate=0, verbose=False,
     )
 
     assert info["SampleRate"] == 0.5
@@ -273,9 +273,9 @@ def test_read_device_requires_and_uses_unit_for_numeric_time(tmp_path, suffix):
     else:
         frame.to_pickle(path)
 
-    with pytest.raises(ValueError, match="time_unit"):
+    with pytest.raises(ValueError, match="csv_time_unit"):
         _read(path, allow_pickle=True)
-    data, info = _read(path, allow_pickle=True, time_unit="ms")
+    data, info = _read(path, csv_time_unit="ms", allow_pickle=True)
 
     assert (data.index == expected.index).all()
     assert info["SampleRate"] == 100.0
@@ -305,9 +305,9 @@ def test_read_device_requires_and_uses_unit_for_categorical_pickle_time(tmp_path
     path = tmp_path / "sample.pkl"
     frame.to_pickle(path)
 
-    with pytest.raises(ValueError, match="time_unit"):
+    with pytest.raises(ValueError, match="csv_time_unit"):
         _read(path, allow_pickle=True)
-    data, info = _read(path, allow_pickle=True, time_unit="ms")
+    data, info = _read(path, csv_time_unit="ms", allow_pickle=True)
 
     pd.testing.assert_frame_equal(data, expected, check_freq=False, check_index_type=False)
     assert info["SampleRate"] == 100.0
@@ -320,12 +320,12 @@ def test_read_device_rejects_mixed_numeric_and_date_pickle_time(tmp_path):
     frame.to_pickle(path)
 
     with pytest.raises(ValueError, match="mix numeric and nonnumeric"):
-        _read(path, allow_pickle=True, time_unit="ms")
+        _read(path, csv_time_unit="ms", allow_pickle=True)
 
 
 def test_read_device_rejects_invalid_time_unit(tmp_path):
-    with pytest.raises(ValueError, match="time_unit must be"):
-        _read(tmp_path / "sample.csv", time_unit="minutes")
+    with pytest.raises(ValueError, match="csv_time_unit must be"):
+        _read(tmp_path / "sample.csv", csv_time_unit="minutes")
 
 
 def test_read_device_sorts_shuffled_csv_rows_on_request(tmp_path):
@@ -334,10 +334,10 @@ def test_read_device_sorts_shuffled_csv_rows_on_request(tmp_path):
     path = tmp_path / "sample.csv"
     shuffled.to_csv(path)
 
-    with pytest.raises(ValueError, match="Timestamps are out of order"):
+    with pytest.raises(ValueError, match="Timestamps are out of order.*csv_sort_timestamps=True"):
         _read(path)
     with pytest.warns(UserWarning, match="Sorting out-of-order timestamps"):
-        data, info = _read(path, sort_timestamps=True)
+        data, info = _read(path, csv_sort_timestamps=True)
 
     pd.testing.assert_frame_equal(data, expected, check_freq=False)
     assert info["SampleRate"] == 100.0
@@ -363,7 +363,7 @@ def test_read_device_reports_missing_timestamp_before_sorting(tmp_path):
     frame.to_csv(path, index=False)
 
     with pytest.raises(ValueError, match="Timestamps contain missing values"):
-        _read(path, sort_timestamps=True)
+        _read(path, csv_sort_timestamps=True)
 
 
 def test_read_device_sorts_shuffled_timezone_aware_pickle(tmp_path):
@@ -373,7 +373,7 @@ def test_read_device_sorts_shuffled_timezone_aware_pickle(tmp_path):
     shuffled.to_pickle(path)
 
     with pytest.warns(UserWarning, match="Sorting out-of-order timestamps"):
-        data, info = _read(path, sort_timestamps=True, sample_rate=100, allow_pickle=True)
+        data, info = _read(path, csv_sample_rate=100, csv_sort_timestamps=True, allow_pickle=True)
 
     pd.testing.assert_frame_equal(data, expected, check_freq=False)
     assert info["SampleRate"] == 100.0

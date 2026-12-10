@@ -91,7 +91,7 @@ def main() -> None:
         skipdays=args.skipdays,
         cutdays=args.cutdays,
         verbose=verbose,
-        time_unit=args.time_unit,
+        csv_time_unit=args.time_unit,
     )
 
     output_cols = validate_output_cols(args.output_cols, data) or list(data.columns)

@@ -99,7 +99,7 @@ because unpickling can execute arbitrary code.
     data, info = actipy.read_device("sample.csv", csv_txyz="timestamp,ax,ay,az")
 
     # Unix epoch timestamps in milliseconds
-    data, info = actipy.read_device("sample.csv", time_unit="ms")
+    data, info = actipy.read_device("sample.csv", csv_time_unit="ms")
 
     # Pickle from a trusted source
     data, info = actipy.read_device("sample.pkl", allow_pickle=True)
@@ -107,12 +107,13 @@ because unpickling can execute arbitrary code.
 CSV and pickle files support gzip, ZIP, bzip2, XZ, and legacy LZMA compression.
 By default the sample rate is inferred from the most common time step. Inferred
 rates of at least 1 Hz are rounded to the nearest integer. Pass a positive
-finite :code:`sample_rate` to set it explicitly, or pass :code:`0` to infer it.
+finite :code:`csv_sample_rate` to set it explicitly, or pass :code:`0` to infer it.
 
-Numeric timestamps are rejected unless :code:`time_unit` (:code:`'s'`,
-:code:`'ms'`, :code:`'us'` or :code:`'ns'`) gives their unit. Backward
-timestamps raise an error by default. Pass :code:`sort_timestamps=True` for
-shuffled rows whose timestamps already identify unambiguous instants.
+For CSV and pickle, :code:`csv_time_unit` (:code:`'s'`, :code:`'ms'`,
+:code:`'us'` or :code:`'ns'`) is required for numeric Unix timestamps.
+Backward timestamps raise an error by default. Pass
+:code:`csv_sort_timestamps=True` to reorder shuffled rows whose timestamps
+already identify unambiguous instants.
 Resolve repeated local times from daylight saving changes and convert them
 to UTC before reading.
 
