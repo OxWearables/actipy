@@ -223,12 +223,12 @@ def _validity_summary(
         if len(valid_times):
             if previous_valid_time is not None:
                 difference = int(valid_times[0]) - previous_valid_time
-                if difference < _NS_PER_SECOND:
+                if difference <= _NS_PER_SECOND:
                     total_time_ns += difference
-                elif difference > _NS_PER_SECOND:
+                else:
                     num_interrupts += 1
             differences = np.diff(valid_times)
-            total_time_ns += int(differences[differences < _NS_PER_SECOND].sum())
+            total_time_ns += int(differences[differences <= _NS_PER_SECOND].sum())
             num_interrupts += int(np.count_nonzero(differences > _NS_PER_SECOND))
             previous_valid_time = int(valid_times[-1])
 
@@ -513,10 +513,12 @@ def quality_control(data: pd.DataFrame, sample_rate: float) -> Tuple[pd.DataFram
         - **EndTime**: Last timestamp of the data.
         - **WearTime(days)**: Total wear time, in days. This is simply the total \
             duration of valid (non-NaN) data and does not account for potential \
-            nonwear segments. See ``find_nonwear_segments`` and ``flag_nonwear`` to \
-            find and flag nonwear segments in the data.
+            nonwear segments. The time between two consecutive valid samples counts \
+            as wear time if it is at most 1 second. See ``find_nonwear_segments`` \
+            and ``flag_nonwear`` to find and flag nonwear segments in the data.
         - **DataSpan(days)**: Time span of the data (difference between last and first timestamps).
-        - **NumInterrupts**: The number of interruptions in the data (gaps or NaNs between samples).
+        - **NumInterrupts**: The number of interruptions in the data (gaps or NaNs between samples). \
+            A gap is more than 1 second between two consecutive valid samples.
         - **ReadErrors**: The number of data errors (if non-increasing timestamps are found).
         - **Covers24hOK**: Whether the data covers all 24 hours of the day.
     :rtype: (pandas.DataFrame, dict)
@@ -763,6 +765,7 @@ def flag_nonwear(
     """
     Flag nonwear episodes in the data by setting them to NA. Non-wear episodes are inferred from long periods of no movement.
     Wear time and interruptions are calculated from rows with all three acceleration axes present.
+    The time between two consecutive such rows counts as wear time if it is at most 1 second, and as an interruption if it is more.
 
     :param pandas.DataFrame data: A pandas.DataFrame of acceleration time-series. The index must be a DateTimeIndex.
     :type data: pandas.DataFrame.

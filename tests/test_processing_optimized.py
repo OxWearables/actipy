@@ -59,13 +59,73 @@ def test_quality_control_matches_pandas_reference_with_missing_data():
     differences = data.dropna(subset=["x", "y", "z"]).index.to_series().diff()
     coverage = data.notna().any(axis=1).groupby(data.index.hour).mean()
     assert info["WearTime(days)"] == (
-        differences[differences < pd.Timedelta("1s")].sum().total_seconds()
+        differences[differences <= pd.Timedelta("1s")].sum().total_seconds()
         / 86_400
     )
     assert info["NumInterrupts"] == (differences > pd.Timedelta("1s")).sum()
     assert info["Covers24hOK"] == int(
         len(coverage) == 24 and coverage.min() >= 0.01
     )
+
+
+def _constant_data(n_samples, rate, drop=()):
+    """Constant data at `rate` Hz without the rows at the positions in `drop`."""
+    step_ns = round(1e9 / rate)
+    index = pd.Timestamp("2024-01-01") + pd.to_timedelta(
+        np.arange(n_samples) * step_ns, unit="ns"
+    )
+    data = pd.DataFrame(
+        np.ones((n_samples, 3), dtype=np.float32),
+        index=index,
+        columns=["x", "y", "z"],
+    )
+    data.index.name = "time"
+    return data.drop(index=index[list(drop)])
+
+
+def test_quality_control_counts_regular_one_hertz_data_as_wear_time():
+    data = _constant_data(600, rate=1)
+
+    _, info = P.quality_control(data, sample_rate=1)
+
+    assert info["WearTime(days)"] == info["DataSpan(days)"]
+    assert info["WearTime(days)"] == 599 / 86_400
+    assert info["NumInterrupts"] == 0
+
+
+@pytest.mark.parametrize(
+    "dropped, interrupts",
+    [(8, 0), (9, 0), (10, 1)],
+    ids=["gap of 0.9 s", "gap of 1.0 s", "gap of 1.1 s"],
+)
+def test_quality_control_classifies_every_gap_length(dropped, interrupts):
+    data = _constant_data(600, rate=10, drop=range(100, 100 + dropped))
+    gap = (dropped + 1) / 10
+
+    _, info = P.quality_control(data, sample_rate=10)
+
+    span = info["DataSpan(days)"] * 86_400
+    wear = info["WearTime(days)"] * 86_400
+    assert info["NumInterrupts"] == interrupts
+    assert wear == pytest.approx(span - (gap if interrupts else 0))
+
+
+@pytest.mark.parametrize("chunksize", [1, 100, 1000])
+@pytest.mark.parametrize(
+    "dropped, interrupts", [(9, 0), (10, 1)], ids=["gap of 1.0 s", "gap of 1.1 s"]
+)
+def test_validity_summary_classifies_gaps_across_chunk_boundaries(
+    chunksize, dropped, interrupts
+):
+    # With chunksize=100, the gap lies between the last row of the first chunk
+    # and the first row of the second chunk.
+    data = _constant_data(200, rate=10, drop=range(100, 100 + dropped))
+    gap = (dropped + 1) / 10
+
+    wear, num_interrupts, _ = P._validity_summary(data, chunksize=chunksize)
+
+    assert num_interrupts == interrupts
+    assert wear == pytest.approx(19.9 - (gap if interrupts else 0))
 
 
 def test_quality_control_rejects_each_missing_acceleration_axis():
