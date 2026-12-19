@@ -72,7 +72,7 @@ def _constant_data(n_samples, rate, drop=()):
     """Constant data at `rate` Hz without the rows at the positions in `drop`."""
     step_ns = round(1e9 / rate)
     index = pd.Timestamp("2024-01-01") + pd.to_timedelta(
-        np.arange(n_samples) * step_ns, unit="ns"
+        np.arange(n_samples, dtype=np.int64) * step_ns, unit="ns"
     )
     data = pd.DataFrame(
         np.ones((n_samples, 3), dtype=np.float32),
