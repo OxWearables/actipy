@@ -125,7 +125,7 @@ def bin2csv(bin_path: str, csv_path: str) -> MatrixMetadata:
     gyro_scale_neg = gyro_range / 0x8000
 
     # Read the entire file into memory
-    with open(bin_path, 'rb') as f:
+    with open_bin_file(bin_path) as f:
         file_data = bytearray(f.read())
 
     # Locate all packet start offsets
