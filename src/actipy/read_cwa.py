@@ -50,6 +50,12 @@ import pandas as pd
 from tqdm.auto import tqdm
 
 from actipy import read_device
+from actipy.reader import COMPRESSED_EXTENSIONS
+
+# Suffixes that are not part of the recording's name
+_FILE_EXTENSIONS = COMPRESSED_EXTENSIONS + (
+    ".lzma", ".tar", ".tgz", ".cwa", ".gt3x", ".bin", ".dat", ".raw", ".csv", ".pkl"
+)
 
 Frequency = Optional[Union[int, bool]]
 
@@ -187,8 +193,9 @@ def df_to_csv(
 def resolve_path(path: str) -> Tuple[Path, str, str]:
     """ Return parent folder, file name and file extension """
     p = Path(path)
-    extension = p.suffixes[0]
-    filename = p.name.rsplit(extension)[0]
+    filename, extension = p.name, ""
+    while Path(filename).suffix.lower() in _FILE_EXTENSIONS:
+        filename, extension = os.path.splitext(filename)
     dirname = p.parent
     return dirname, filename, extension
 
