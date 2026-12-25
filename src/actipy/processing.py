@@ -634,6 +634,12 @@ def resample(  # noqa: C901
         for column, values in source_arrays.items()
     }
     tolerance = pd.Timedelta('1s')
+    # A source sample is the nearest one for the ticks up to half a source period
+    # on either side of it. A limit below that leaves missing values between
+    # samples when upsampling by more than 3.
+    periods = np.diff(data.index[:chunksize].values) / np.timedelta64(1, 's')
+    ticks_per_sample = float(np.median(periods)) * sample_rate if len(periods) else 1.0
+    limit = max(1, int(np.ceil(round(ticks_per_sample, 3) / 2)))
 
     for i in range(0, nt, chunksize):
         chunk_size = min(chunksize, nt - i)
@@ -646,7 +652,7 @@ def resample(  # noqa: C901
             name=data.index.name,
         )
         indexer = data.index.get_indexer(
-            t, method='nearest', tolerance=tolerance, limit=1
+            t, method='nearest', tolerance=tolerance, limit=limit
         )
         missing = indexer < 0
         has_missing = missing.any()
