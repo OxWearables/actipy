@@ -744,3 +744,19 @@ def test_flag_nonwear_noop_returns_independent_frame():
     assert result is not data
     assert info["NumNonwearEpisodes"] == 0
     assert data.iloc[0, 0] != 100.0
+
+
+@pytest.mark.parametrize("source_rate", [20, 25, 30])
+def test_resample_upsampling_leaves_no_missing_values_between_samples(source_rate):
+    index = pd.date_range(
+        "2024-01-01", periods=2 * source_rate, freq=pd.Timedelta(1 / source_rate, unit="s")
+    )
+    data = pd.DataFrame({"x": np.arange(float(len(index)))}, index=index)
+    # Drop half a second of samples: the gap must stay missing
+    data = data.drop(data.index[source_rate // 2:source_rate])
+
+    result, _ = P.resample(data, 100)
+
+    gap = result["x"].isna()
+    assert gap.sum() == pytest.approx(50, abs=5)
+    assert gap.sum() == gap.loc["2024-01-01 00:00:00.400":"2024-01-01 00:00:01.100"].sum()
