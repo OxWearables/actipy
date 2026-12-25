@@ -295,9 +295,9 @@ def read_device(input_file: str,
     if end_time is not None:
         data = data.loc[:cast(Any, end_time)]
 
-    if skipdays > 0:
+    if skipdays > 0 and len(data) > 0:
         data = data.loc[data.index[0] + pd.Timedelta(days=skipdays):]
-    if cutdays > 0:
+    if cutdays > 0 and len(data) > 0:
         data = data.loc[:data.index[-1] - pd.Timedelta(days=cutdays)]
 
     if any((start_time is not None, end_time is not None, skipdays, cutdays)):
