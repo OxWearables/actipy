@@ -122,6 +122,24 @@ def test_read_device_uses_given_sample_rate(tmp_path):
     assert info["SampleRate"] == 25.0
 
 
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"skipdays": 1, "cutdays": 1},
+        {"start_time": "2025-01-01", "skipdays": 1},
+        {"end_time": "2023-01-01", "cutdays": 1},
+    ],
+)
+def test_read_device_returns_no_data_when_trimming_removes_it_all(tmp_path, options):
+    path = tmp_path / "sample.csv"
+    _frame().to_csv(path)
+
+    data, info = _read(path, **options)
+
+    assert len(data) == 0
+    assert info["NumTicks"] == 0
+
+
 @pytest.mark.parametrize("rate", [-1, float("nan"), float("inf"), True, "50"])
 def test_read_device_rejects_invalid_sample_rate(tmp_path, rate):
     with pytest.raises(ValueError, match="csv_sample_rate must be"):
