@@ -330,6 +330,17 @@ def test_resample_result_does_not_share_column_storage():
     assert data.iloc[0, 0] == 1.0
 
 
+def test_resample_starts_at_complete_minute_when_rate_is_uniform():
+    index = pd.date_range("2024-01-01 10:00:30", periods=120, freq="1s")
+    data = pd.DataFrame({"x": np.arange(120.0)}, index=index)
+
+    result, info = P.resample(data, sample_rate=1, start_first_complete_minute=True)
+
+    assert result.index[0] == pd.Timestamp("2024-01-01 10:01:00")
+    assert result["x"].tolist() == list(range(30, 120))
+    assert info["FirstCompleteMinuteStart"] == "2024-01-01 10:01:00"
+
+
 def test_resample_promotes_integer_and_boolean_columns_only_for_gaps():
     index = pd.to_datetime(
         ["2024-01-01 00:00:00", "2024-01-01 00:00:05"]
