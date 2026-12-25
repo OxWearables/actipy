@@ -596,7 +596,7 @@ def resample(  # noqa: C901
 
     info: Info = {}
 
-    if _has_uniform_rate(data.index, sample_rate):
+    if not start_first_complete_minute and _has_uniform_rate(data.index, sample_rate):
         print(f"Skipping resample: Rate {sample_rate} already achieved")
         return data, info
 
