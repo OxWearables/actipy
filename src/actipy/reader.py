@@ -737,11 +737,6 @@ def _read_device_matrix(input_file: str, verbose: bool = True) -> Tuple[pd.DataF
         info['Device'] = 'Matrix'
         info['DeviceID'] = 'Matrix'
 
-        if input_file.lower().endswith((".gz", ".zip")):
-            timer.start("Decompressing...")
-            input_file = decompr(input_file, target_dir=tmpdir)
-            timer.stop()
-
         output_file = os.path.join(tmpdir, "data.csv")
 
         print("Reading file...")
